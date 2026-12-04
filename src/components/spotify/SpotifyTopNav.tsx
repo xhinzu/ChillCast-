@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import { usePlayback } from '@/context/PlaybackContext';
 import { CoffeeIcon } from '@/components/common/MinimalIcons';
@@ -26,16 +26,71 @@ export default function SpotifyTopNav({
   setSearchViewMode,
 }: SpotifyTopNavProps) {
   const { playbackState } = usePlayback();
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const isComposingRef = useRef<boolean>(false);
+  const lastSelectionRef = useRef<{ start: number | null; end: number | null }>({ start: null, end: null });
+  const [localQuery, setLocalQuery] = useState<string>(searchQuery);
 
-  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = e.target.value;
+  // Sync external clears/changes (e.g. clicking Home or Clear button)
+  useEffect(() => {
+    if (!isComposingRef.current && searchQuery !== localQuery) {
+      setLocalQuery(searchQuery);
+    }
+  }, [searchQuery, localQuery]);
+
+  // Preserve caret position if parent re-render on mobile tries to reset selectionStart to 0
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    const { start, end } = lastSelectionRef.current;
+    if (
+      el &&
+      document.activeElement === el &&
+      !isComposingRef.current &&
+      start !== null &&
+      end !== null &&
+      el.selectionStart === 0 &&
+      start > 0 &&
+      start <= el.value.length
+    ) {
+      try {
+        el.setSelectionRange(start, end);
+      } catch {}
+    }
+  }, [localQuery]);
+
+  const commitQuery = (val: string) => {
     setSearchQuery(val);
     if (val.trim() && activeView !== 'search') {
       setActiveView('search');
     }
   };
 
+  useEffect(() => {
+    const onExternalSearch = (e: Event) => {
+      const q = (e as CustomEvent<{ query?: string }>).detail?.query?.trim();
+      if (!q) return;
+      setLocalQuery(q);
+      setSearchQuery(q);
+      setActiveView('search');
+    };
+    window.addEventListener('myujiku:search', onExternalSearch);
+    return () => window.removeEventListener('myujiku:search', onExternalSearch);
+  }, [setSearchQuery, setActiveView]);
+
+  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const el = e.target;
+    const val = el.value;
+    lastSelectionRef.current = { start: el.selectionStart, end: el.selectionEnd };
+    setLocalQuery(val);
+    if (!isComposingRef.current) {
+      commitQuery(val);
+    }
+  };
+
   const handleClearSearch = () => {
+    isComposingRef.current = false;
+    lastSelectionRef.current = { start: 0, end: 0 };
+    setLocalQuery('');
     setSearchQuery('');
     if (activeView === 'search') {
       setActiveView('home');
@@ -120,16 +175,31 @@ export default function SpotifyTopNav({
           </span>
 
           <input
+            ref={inputRef}
             type="text"
-            value={searchQuery}
+            dir="ltr"
+            value={localQuery}
             onChange={handleSearchChange}
+            onCompositionStart={() => {
+              isComposingRef.current = true;
+            }}
+            onCompositionEnd={(e) => {
+              isComposingRef.current = false;
+              const val = e.currentTarget.value;
+              lastSelectionRef.current = {
+                start: e.currentTarget.selectionStart,
+                end: e.currentTarget.selectionEnd,
+              };
+              setLocalQuery(val);
+              commitQuery(val);
+            }}
             onFocus={() => {
-              if (searchQuery.trim() && activeView !== 'search') {
+              if (localQuery.trim() && activeView !== 'search') {
                 setActiveView('search');
               }
             }}
             placeholder="Search songs, lo-fi beats..."
-            className="w-full h-9 sm:h-10 rounded-full bg-[#1c1c1c] hover:bg-[#242424] focus:bg-[#242424] text-white placeholder-[#777777] text-xs pl-8 sm:pl-10 pr-16 sm:pr-20 outline-none border border-[#2c2c2c] focus:border-[#666666] transition-all"
+            className="w-full h-9 sm:h-10 rounded-full bg-[#1c1c1c] hover:bg-[#242424] focus:bg-[#242424] text-white placeholder-[#777777] text-base sm:text-xs select-text pl-8 sm:pl-10 pr-16 sm:pr-20 outline-none border border-[#2c2c2c] focus:border-[#666666] transition-all"
           />
 
           <div className="absolute right-2 sm:right-2.5 flex items-center gap-0.5 sm:gap-1">

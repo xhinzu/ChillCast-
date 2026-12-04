@@ -410,6 +410,25 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
     [powerOn, isRadioActive, isInRoom, playback]
   );
 
+  // Update MediaSession metadata for real live radio streams
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    if (!isRadioActive || !activeStation?.isReal) return;
+    try {
+      const artwork = activeStation.favicon
+        ? [{ src: activeStation.favicon, sizes: '256x256', type: 'image/png' }]
+        : [];
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: icyMeta?.title || activeStation.name,
+        artist: icyMeta?.artist || activeStation.name,
+        album: `${activeStation.name}${activeStation.countryCode ? ` (${activeStation.countryCode})` : ''}`,
+        artwork,
+      });
+    } catch {
+      // Ignore MediaSession errors on unsupported browsers
+    }
+  }, [isRadioActive, activeStation, icyMeta]);
+
   // Trigger station load when locked onto a new station (~350ms debounce)
   useEffect(() => {
     if (!isRadioActive || !powerOn || isInRoom) return;

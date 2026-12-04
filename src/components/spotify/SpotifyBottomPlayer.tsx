@@ -75,12 +75,15 @@ export default function SpotifyBottomPlayer({
 
   const { activeCount } = useAmbient();
   const roomContext = useRoom();
-  const { isRadioActive, activeStation, scanNext } = useRadio();
+  const { isRadioActive, activeStation, scanNext, icyMeta, streamStatus, toggleLiveMuteOrPause } = useRadio();
+  const isLiveRadio = isRadioActive && Boolean(activeStation?.isReal);
 
   const isInConnectedRoom = Boolean(roomContext?.room && roomContext?.roomStatus === 'connected');
   const effectiveIsPlaying = isInConnectedRoom
     ? roomContext.room?.state?.status === 'playing'
-    : isPlaying;
+    : isLiveRadio
+      ? !isMuted && (streamStatus === 'live' || streamStatus === 'buffering' || streamStatus === 'connecting')
+      : isPlaying;
 
   const handleTogglePlay = () => {
     if (isInConnectedRoom) {
@@ -91,6 +94,10 @@ export default function SpotifyBottomPlayer({
           roomContext.playRoom();
         }
       }
+      return;
+    }
+    if (isLiveRadio) {
+      toggleLiveMuteOrPause();
       return;
     }
     if (isRadioActive) {
@@ -118,6 +125,7 @@ export default function SpotifyBottomPlayer({
       }
       return;
     }
+    if (isLiveRadio) return;
     if (isRadioActive && !settings.radio.allowSkipping) {
       scanNext(1);
       return;
@@ -126,6 +134,7 @@ export default function SpotifyBottomPlayer({
   };
 
   const handlePrevTrack = () => {
+    if (isLiveRadio) return;
     if (isRadioActive && !settings.radio.allowSkipping) {
       scanNext(-1);
       return;
@@ -230,6 +239,11 @@ export default function SpotifyBottomPlayer({
           >
             {/* Album Art */}
             <div className="relative w-[40px] h-[40px] rounded-lg overflow-hidden bg-[#242424] shrink-0 shadow-md">
+              {isLiveRadio && activeStation && (
+                <div className="absolute inset-0 z-10 bg-[#242424]">
+                  {activeStation.favicon ? <Image src={activeStation.favicon} alt={activeStation.name} fill sizes="40px" className="object-cover" unoptimized /> : <div className="w-full h-full bg-gradient-to-tr from-zinc-800 to-zinc-900 flex items-center justify-center text-rose-400"><MusicNoteIcon className="w-5 h-5" /></div>}
+                </div>
+              )}
               {currentTrack?.artworkUrl ? (
                 <Image
                   src={currentTrack.artworkUrl}
@@ -249,10 +263,11 @@ export default function SpotifyBottomPlayer({
             {/* Title + Artist */}
             <div className="flex flex-col justify-center min-w-0 flex-1">
               <p className="text-[13px] font-bold text-white truncate leading-tight">
-                {currentTrack?.title || 'Playing Track'}
+                {isLiveRadio && <span className="inline-block mr-1 px-1 py-0.5 rounded bg-rose-500/20 text-rose-400 text-[9px] font-bold uppercase tracking-wider">Live</span>}
+                {isLiveRadio && activeStation ? (icyMeta?.title || activeStation.name) : (currentTrack?.title || 'Playing Track')}
               </p>
               <p className="text-[11px] text-[#888888] truncate leading-tight mt-0.5">
-                {currentTrack?.artist || 'Unknown Artist'}
+                {isLiveRadio && activeStation ? (icyMeta?.artist ? `${icyMeta.artist} • ${activeStation.name}` : `${activeStation.name}${activeStation.countryCode ? ` (${activeStation.countryCode})` : ''}`) : (currentTrack?.artist || 'Unknown Artist')}
               </p>
             </div>
           </button>
@@ -300,6 +315,7 @@ export default function SpotifyBottomPlayer({
           <button
             type="button"
             onClick={handleNextTrack}
+            disabled={isLiveRadio}
             className="p-1.5 shrink-0 text-[#b3b3b3] active:text-white transition-colors cursor-pointer"
             title="Next"
           >
@@ -458,6 +474,7 @@ export default function SpotifyBottomPlayer({
             <button
               type="button"
               onClick={handleNextTrack}
+            disabled={isLiveRadio}
               className="p-2 text-white cursor-pointer"
               aria-label="Next"
             >
@@ -561,6 +578,11 @@ export default function SpotifyBottomPlayer({
       <div className="flex items-center gap-3 w-1/4 min-w-[160px] sm:min-w-[200px]">
         {/* Track Artwork */}
         <div className="relative w-14 h-14 rounded-md overflow-hidden bg-[#282828] shrink-0 shadow-md">
+          {isLiveRadio && activeStation && (
+            <div className="absolute inset-0 z-10 bg-[#282828]">
+              {activeStation.favicon ? <Image src={activeStation.favicon} alt={activeStation.name} fill sizes="56px" className="object-cover" unoptimized /> : <div className="w-full h-full bg-gradient-to-tr from-zinc-800 to-zinc-900 flex items-center justify-center text-rose-400"><MusicNoteIcon className="w-6 h-6" /></div>}
+            </div>
+          )}
           {currentTrack?.artworkUrl ? (
             <Image
               src={currentTrack.artworkUrl}
@@ -583,13 +605,14 @@ export default function SpotifyBottomPlayer({
             className="text-xs sm:text-sm font-semibold text-white truncate hover:underline cursor-pointer"
             title={currentTrack?.title || 'No Track Selected'}
           >
-            {currentTrack?.title || 'ChillCast • Ready'}
+            {isLiveRadio && <span className="inline-block mr-1.5 px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-400 border border-rose-500/30 text-[9px] font-bold uppercase tracking-wider">Live</span>}
+            {isLiveRadio && activeStation ? (icyMeta?.title || activeStation.name) : (currentTrack?.title || 'ChillCast • Ready')}
           </p>
           <p
             className="text-[11px] text-[#888888] truncate hover:underline hover:text-white cursor-pointer transition-colors"
             title={currentTrack?.artist || 'Ready'}
           >
-            {currentTrack?.artist || 'Select a playlist or track'}
+            {isLiveRadio && activeStation ? (icyMeta?.artist ? `${icyMeta.artist} • ${activeStation.name}` : `${activeStation.name}${activeStation.countryCode ? ` (${activeStation.countryCode})` : ''}${activeStation.bitrate ? ` • ${activeStation.bitrate} kbps` : ''}`) : (currentTrack?.artist || 'Select a playlist or track')}
           </p>
         </div>
 
@@ -766,7 +789,8 @@ export default function SpotifyBottomPlayer({
           {/* Previous Track */}
           <button
             type="button"
-            onClick={previousTrack}
+            onClick={handlePrevTrack}
+            disabled={isLiveRadio}
             className="text-[#b3b3b3] hover:text-white transition-colors cursor-pointer"
             title="Previous"
           >
@@ -817,6 +841,7 @@ export default function SpotifyBottomPlayer({
           <button
             type="button"
             onClick={handleNextTrack}
+            disabled={isLiveRadio}
             className="text-[#b3b3b3] hover:text-white transition-colors cursor-pointer"
             title="Next"
           >
@@ -841,7 +866,20 @@ export default function SpotifyBottomPlayer({
         </div>
 
         {/* Scrubber Timeline */}
-        <div className="w-full flex items-center gap-2 text-[11px] font-mono text-[#b3b3b3]">
+        {isLiveRadio && activeStation && (
+          <div className="w-full flex items-center gap-2 text-[11px] font-mono text-[#b3b3b3]">
+            <span className="w-9 text-right text-rose-400 font-bold">LIVE</span>
+            <div className="relative flex-1 flex items-center h-3">
+              <div className="w-full h-1 bg-[#4d4d4d] rounded-full overflow-hidden">
+                <div className={`h-full w-full ${effectiveIsPlaying ? 'bg-rose-500/80' : 'bg-zinc-500'}`} />
+              </div>
+            </div>
+            <span className="w-14 text-right truncate text-[10px]">
+              {activeStation.bitrate ? `${activeStation.bitrate}k` : activeStation.codec || 'LIVE'}
+            </span>
+          </div>
+        )}
+        <div className={`w-full flex items-center gap-2 text-[11px] font-mono text-[#b3b3b3] ${isLiveRadio ? 'hidden' : ''}`}>
           <span className="w-9 text-right">{formatTime(displayTime)}</span>
 
           {/* Spotify Blue Range Scrubber */}

@@ -34,7 +34,7 @@ const FIRST_RUN_TOAST_KEY = 'myujiku_discord_toast_dismissed';
 export default function DiscordPresenceBridge() {
   const { currentTrack, isPlaying, currentTime, duration } = usePlayback();
   const { room, roomStatus } = useRoom();
-  const { isRadioActive, activeStation } = useRadio();
+  const { isRadioActive, activeStation, icyMeta, streamStatus } = useRadio();
   const elementRef = useRef<HTMLDivElement | null>(null);
 
   // Keep track of values to detect real state changes vs normal 1-second ticks
@@ -101,8 +101,10 @@ export default function DiscordPresenceBridge() {
     const shareRoom = getDiscordPresenceShareRoom();
     const activeRoomCode = shareRoom && room && roomStatus === 'connected' ? room.code : '';
 
-    // If disabled or no track: clear DOM attributes & desktop presence
-    if (!isEnabled || !currentTrack) {
+    const isLiveRadio = isRadioActive && Boolean(activeStation?.isReal);
+
+    // If disabled or no track and not live radio: clear DOM attributes & desktop presence
+    if (!isEnabled || (!currentTrack && !isLiveRadio)) {
       if (el) {
         el.removeAttribute('data-app-name');
         el.removeAttribute('data-title');
@@ -129,6 +131,68 @@ export default function DiscordPresenceBridge() {
     }
 
     const now = Date.now();
+    if (isLiveRadio && activeStation) {
+      const radioPlaying = streamStatus === 'live' || streamStatus === 'buffering' || streamStatus === 'connecting';
+      const radioTrackId = `radio:${activeStation.id}:${icyMeta?.raw || ''}`;
+      const trackChanged = radioTrackId !== lastTrackIdRef.current;
+      const playStateChanged = radioPlaying !== lastIsPlayingRef.current;
+      const roomCodeChanged = activeRoomCode !== lastRoomCodeRef.current;
+
+      if (trackChanged || playStateChanged || roomCodeChanged || (el && !el.hasAttribute('data-title'))) {
+        lastTrackIdRef.current = radioTrackId;
+        lastIsPlayingRef.current = radioPlaying;
+        lastPositionRef.current = 0;
+        lastWallClockRef.current = now;
+        lastRoomCodeRef.current = activeRoomCode;
+
+        const radioTitle = hideDetails
+          ? 'MyuJiku'
+          : (icyMeta?.title || `Listening to ${activeStation.name}`);
+        const radioArtist = hideDetails
+          ? 'Live Internet Radio'
+          : (icyMeta?.artist || activeStation.name);
+        const radioAlbum = hideDetails
+          ? undefined
+          : `${activeStation.name}${activeStation.countryCode ? ` • ${activeStation.countryCode}` : ''}`;
+        const radioCover = activeStation.favicon && activeStation.favicon.startsWith('https://')
+          ? activeStation.favicon
+          : undefined;
+
+        if (el) {
+          el.setAttribute('data-app-name', 'MyuJiku');
+          el.setAttribute('data-title', radioTitle);
+          el.setAttribute('data-artist', radioArtist);
+          el.setAttribute('data-cover-url', radioCover || '');
+          el.setAttribute('data-duration', '0');
+          el.setAttribute('data-position', '0');
+          el.setAttribute('data-status', radioPlaying ? 'playing' : 'paused');
+          el.setAttribute('data-room-code', activeRoomCode || '');
+          el.setAttribute('data-updated-at', now.toString());
+        }
+
+        if (isTauri()) {
+          const timeSinceLastIpc = now - lastIpcTimeRef.current;
+          if (trackChanged || playStateChanged || timeSinceLastIpc >= 14000) {
+            lastIpcTimeRef.current = now;
+            const roomUrl = activeRoomCode ? `https://myujiku.vercel.app/together/${activeRoomCode}` : undefined;
+            setDesktopPresence({
+              title: radioTitle,
+              artist: radioArtist,
+              album: radioAlbum,
+              coverUrl: radioCover,
+              startTimestamp: radioPlaying ? Math.floor(now / 1000) : undefined,
+              paused: !radioPlaying,
+              roomUrl,
+              hideDetails,
+            });
+          }
+        }
+      }
+      return;
+    }
+
+    if (!currentTrack) return;
+
     const trackChanged = currentTrack.id !== lastTrackIdRef.current;
     const playStateChanged = isPlaying !== lastIsPlayingRef.current;
     const roomCodeChanged = activeRoomCode !== lastRoomCodeRef.current;
@@ -230,7 +294,7 @@ export default function DiscordPresenceBridge() {
         });
       }
     }
-  }, [currentTrack, isPlaying, currentTime, duration, room, roomStatus]);
+  }, [currentTrack, isPlaying, currentTime, duration, room, roomStatus, isRadioActive, activeStation, icyMeta, streamStatus]);
 
   // Synchronize when settings change via custom events or storage
   useEffect(() => {

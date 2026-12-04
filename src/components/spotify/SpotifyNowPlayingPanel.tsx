@@ -54,7 +54,8 @@ export default function SpotifyNowPlayingPanel({
     smartPickReason,
   } = usePlayback();
   const { room, queue: roomQueue, canAdd, addToQueue } = useRoom();
-  const { isRadioActive, activeStation, upcomingSchedule } = useRadio();
+  const { isRadioActive, activeStation, upcomingSchedule, icyMeta, streamStatus, liveNotice } = useRadio();
+  const isLiveRadio = isRadioActive && Boolean(activeStation?.isReal);
 
   const [savedPlaylists, setSavedPlaylists] = useState<SavedPlaylistItem[]>([]);
   const [hasLyrics, setHasLyrics] = useState<boolean>(false);
@@ -167,7 +168,63 @@ export default function SpotifyNowPlayingPanel({
 
       {/* 2. Main Content Body */}
       <div className="flex-1 overflow-y-auto py-3 space-y-4 pr-1">
-        {!currentTrack ? (
+        {isLiveRadio && activeStation ? (
+          <>
+            <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-black shadow-2xl border border-[#282828] group">
+              {activeStation.favicon ? (
+                <Image
+                  src={activeStation.favicon}
+                  alt={activeStation.name}
+                  fill
+                  className="object-cover"
+                  unoptimized
+                />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center bg-[#181818] text-rose-400">
+                  <MusicNoteIcon className="w-12 h-12" />
+                </div>
+              )}
+              <div className="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-black/75 backdrop-blur-md border border-white/10 flex items-center gap-1.5 shadow-lg">
+                <span className={`w-2 h-2 rounded-full ${streamStatus === 'live' ? 'bg-rose-500 animate-pulse' : streamStatus === 'offline' ? 'bg-zinc-500' : 'bg-amber-400 animate-pulse'}`} />
+                <span className="text-[10px] font-bold text-white uppercase tracking-wider">
+                  {streamStatus === 'live' ? 'Live' : streamStatus === 'connecting' ? 'Tuning' : streamStatus === 'buffering' ? 'Buffering' : 'Offline'}
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 pt-1">
+              <h4 className="text-base font-bold text-white truncate" title={icyMeta?.title || activeStation.name}>
+                {icyMeta?.title || activeStation.name}
+              </h4>
+              <p className="text-xs text-[#888888] truncate">
+                {icyMeta?.artist || activeStation.name}
+              </p>
+              <p className="text-[11px] text-[#666666] truncate">
+                {activeStation.name}
+                {activeStation.countryCode ? ` • ${activeStation.countryCode}` : ''}
+                {activeStation.bitrate ? ` • ${activeStation.bitrate} kbps` : ''}
+                {activeStation.codec ? ` • ${activeStation.codec}` : ''}
+              </p>
+              {activeStation.tags && activeStation.tags.length > 0 && (
+                <div className="flex flex-wrap gap-1 pt-1">
+                  {activeStation.tags.slice(0, 4).map((tag) => (
+                    <span
+                      key={tag}
+                      className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 text-[10px] text-zinc-400"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {liveNotice && (
+                <p className="text-[11px] text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-lg px-2.5 py-1.5 mt-2">
+                  {liveNotice}
+                </p>
+              )}
+            </div>
+          </>
+        ) : !currentTrack ? (
           /* Idle State: ONLY show "No songs playing" without any other text/buttons */
           <div className="h-full flex flex-col items-center justify-center text-center p-6 text-[#888888]">
             <p className="text-sm font-semibold text-[#888888]">No songs playing</p>
