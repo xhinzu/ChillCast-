@@ -207,6 +207,7 @@ function RadioMesh({
     band,
     frequency,
     activeStation,
+    streamStatus,
     presets,
     antennaLength,
     antennaAngleDeg,
@@ -238,9 +239,13 @@ function RadioMesh({
     lastAngle: 0,
   });
 
+  const stationDialLabel = activeStation
+    ? `${activeStation.name}${activeStation.countryCode ? ` · ${activeStation.countryCode}` : ''}`
+    : 'STATIC';
+
   const dialTexture = useMemo(
-    () => createDialCanvasTexture(band, frequency, activeStation ? activeStation.name : 'STATIC'),
-    [band, frequency, activeStation]
+    () => createDialCanvasTexture(band, frequency, stationDialLabel),
+    [band, frequency, stationDialLabel]
   );
   const grilleTexture = useMemo(() => createGrilleTexture(), []);
   const tuningRingTex = useMemo(() => createKnobRingTexture('TUNING', 13), []);
@@ -376,7 +381,13 @@ function RadioMesh({
       <RoundedBox args={[2.16, 0.72, 0.04]} radius={0.06} smoothness={3} position={[0.78, 0.5, frontZ + 0.015]}>
         <meshStandardMaterial color="#0b0c10" roughness={0.35} metalness={0.2} />
       </RoundedBox>
-      <mesh position={[0.78, 0.5, frontZ + 0.037]}>
+      <mesh
+        position={[0.78, 0.5, frontZ + 0.037]}
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          scanNext(1);
+        }}
+      >
         <planeGeometry args={[2.04, 0.62]} />
         <meshStandardMaterial map={dialTexture} roughness={0.18} metalness={0.08} />
       </mesh>
@@ -385,13 +396,29 @@ function RadioMesh({
         <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={1.1} />
       </mesh>
 
-      {/* RIGHT MIDDLE: Power LED, Beveled Power & Band Switches */}
+      {/* RIGHT MIDDLE: Power / Tuning LED, Beveled Power & Band Switches */}
       <mesh position={[-0.08, 0.02, frontZ + 0.025]}>
         <sphereGeometry args={[0.042, 16, 16]} />
         <meshStandardMaterial
           ref={ledMatRef}
-          color={powerOn ? '#22c55e' : '#3f3f46'}
-          emissive={powerOn ? '#22c55e' : '#000000'}
+          color={
+            !powerOn
+              ? '#3f3f46'
+              : streamStatus === 'connecting' || streamStatus === 'buffering'
+              ? '#f59e0b'
+              : streamStatus === 'offline'
+              ? '#ef4444'
+              : '#22c55e'
+          }
+          emissive={
+            !powerOn
+              ? '#000000'
+              : streamStatus === 'connecting' || streamStatus === 'buffering'
+              ? '#f59e0b'
+              : streamStatus === 'offline'
+              ? '#ef4444'
+              : '#22c55e'
+          }
           emissiveIntensity={powerOn ? 1.5 : 0}
         />
       </mesh>

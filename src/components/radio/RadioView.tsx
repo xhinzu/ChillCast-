@@ -9,13 +9,6 @@ import { useSettings } from '@/lib/settings/useSettings';
 import { AM_MAX, AM_MIN, AM_STEP, FM_MAX, FM_MIN, FM_STEP } from '@/lib/radio/stations';
 import RadioStationsDrawer from './RadioStationsDrawer';
 import PlacesExplorer from './PlacesExplorer';
-import {
-  listDirectoryCountries,
-  queryPopularStations,
-  type RadioBrowserStation,
-  type RadioCountry,
-} from '@/lib/radio/directory';
-import { pushRecentPlace, type SelectedPlace } from '@/lib/radio/globe-data';
 
 const RadioStage3D = dynamic(() => import('./RadioStage3D'), {
   ssr: false,
@@ -35,14 +28,24 @@ export default function RadioView() {
     activeStation,
     weakSignal,
     presets,
+    countries,
+    popularDots,
+    selectedPlace,
+    streamStatus,
+    icyMeta,
+    liveNotice,
     rjCaption,
     isRjSpeaking,
     lastAnnouncement,
     setRadioActive,
     togglePower,
     setBand,
+    selectPlace,
+    searchStationsByName,
     tuneToFrequency,
     scanNext,
+    scanWorld,
+    toggleLiveMuteOrPause,
     savePreset,
     recallPreset,
   } = useRadio();
@@ -54,18 +57,7 @@ export default function RadioView() {
 
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [viewMode, setViewMode] = useState<'split' | 'globe' | 'radio'>('split');
-  const [countries, setCountries] = useState<RadioCountry[]>([]);
-  const [popularDots, setPopularDots] = useState<RadioBrowserStation[]>([]);
-  const [selectedPlace, setSelectedPlace] = useState<SelectedPlace>({
-    kind: 'world',
-    label: 'World',
-  });
   const simpleControls = settings.radio.simpleControls;
-
-  useEffect(() => {
-    listDirectoryCountries().then(setCountries).catch(() => {});
-    queryPopularStations(80).then(setPopularDots).catch(() => {});
-  }, []);
 
   useEffect(() => {
     setRadioActive(true);
@@ -197,15 +189,17 @@ export default function RadioView() {
               stations={popularDots}
               selectedPlace={selectedPlace}
               quality3d={settings.radio.quality3d}
-              onSelectPlace={(place) => {
-                setSelectedPlace(place);
-                pushRecentPlace(place);
+              onSelectPlace={(place, tuneNow) => {
+                selectPlace(place, Boolean(tuneNow));
                 setDrawerOpen(true);
               }}
               onTuneToPlace={(place) => {
-                setSelectedPlace(place);
-                pushRecentPlace(place);
+                selectPlace(place, true);
                 if (viewMode === 'globe') setViewMode('radio');
+              }}
+              onSearchStationName={(name) => {
+                void searchStationsByName(name);
+                setDrawerOpen(true);
               }}
             />
           )}
@@ -214,28 +208,66 @@ export default function RadioView() {
             <RadioStage3D />
           )}
 
-          {/* Slim On-Air Card & RJ Captions */}
+          {/* Slim On-Air Card & Live Status */}
           <div className="p-3.5 rounded-xl bg-[#0e0e12] border border-[#22222b] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--accent)]">
                   {activeStation ? `${activeStation.name} (${activeStation.tag})` : 'Static'}
                 </span>
+                {activeStation?.isReal && (
+                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[9px] font-bold uppercase">
+                    Real station
+                  </span>
+                )}
+                {activeStation?.isReal && (
+                  <span className="px-1.5 py-0.5 rounded bg-white/10 text-zinc-200 text-[9px] font-mono uppercase">
+                    {streamStatus}
+                  </span>
+                )}
                 <span className="text-[10px] text-zinc-500 font-mono">
                   Signal {Math.round(reception.signal * 100)}%
                 </span>
-                {isRjSpeaking && (
+                {activeStation?.isPersonal && isRjSpeaking && (
                   <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[9px] font-bold uppercase">
                     RJ Live
                   </span>
                 )}
               </div>
               <p className="text-xs font-semibold text-white truncate mt-0.5">
-                {playback.currentTrack ? `${playback.currentTrack.title} — ${playback.currentTrack.artist}` : 'Tune to a station to listen'}
+                {activeStation?.isReal
+                  ? icyMeta?.title
+                    ? `${icyMeta.artist ? `${icyMeta.artist} — ` : ''}${icyMeta.title}`
+                    : `${activeStation.name}${activeStation.countryCode ? ` · ${activeStation.countryCode}` : ''}`
+                  : playback.currentTrack
+                  ? `${playback.currentTrack.title} — ${playback.currentTrack.artist}`
+                  : 'Tune to a station to listen'}
               </p>
-              {settings.radio.rjCaptions && rjCaption && (
+              {liveNotice && (
+                <p className="text-[11px] text-amber-300 mt-1">{liveNotice}</p>
+              )}
+              {activeStation?.isPersonal && settings.radio.rjCaptions && rjCaption && (
                 <p className="text-[11px] text-amber-200/90 mt-1 italic">{rjCaption}</p>
               )}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {activeStation?.isReal && (
+                <button
+                  type="button"
+                  onClick={toggleLiveMuteOrPause}
+                  className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-semibold text-white cursor-pointer"
+                >
+                  {playback.isMuted ? 'Unmute' : 'Mute'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={scanWorld}
+                className="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/30 text-xs font-semibold text-cyan-200 cursor-pointer"
+              >
+                Scan the world
+              </button>
             </div>
           </div>
 
