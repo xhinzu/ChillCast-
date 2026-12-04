@@ -316,6 +316,76 @@ async fn synthesize_rj_speech(
     }
 }
 
+#[tauri::command]
+async fn radio_browser_request(path: String, method: Option<String>) -> Result<String, String> {
+    use std::net::ToSocketAddrs;
+    use std::time::Duration;
+
+    let clean_path = if path.starts_with('/') {
+        path
+    } else {
+        format!("/{}", path)
+    };
+
+    let mut mirrors: Vec<String> = vec![
+        "https://de1.api.radio-browser.info".to_string(),
+        "https://nl1.api.radio-browser.info".to_string(),
+        "https://at1.api.radio-browser.info".to_string(),
+    ];
+
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.subsec_nanos() as usize)
+        .unwrap_or(0);
+    if ("all.api.radio-browser.info", 443)
+        .to_socket_addrs()
+        .is_ok()
+        && !mirrors.is_empty()
+    {
+        let idx = seed % mirrors.len();
+        mirrors.swap(0, idx);
+    }
+
+    let client = reqwest::Client::builder()
+        .user_agent("MyuJiku/1.0.0")
+        .timeout(Duration::from_secs(6))
+        .build()
+        .map_err(|e| format!("HTTP client error: {}", e))?;
+
+    let is_post = method
+        .as_deref()
+        .map(|m| m.eq_ignore_ascii_case("POST"))
+        .unwrap_or(false);
+
+    let mut last_err = String::from("All mirrors failed");
+    for (i, base) in mirrors.iter().enumerate() {
+        let url = format!("{}{}", base, clean_path);
+        let req = if is_post {
+            client.post(&url)
+        } else {
+            client.get(&url)
+        };
+        match req.send().await {
+            Ok(res) if res.status().is_success() => {
+                return res
+                    .text()
+                    .await
+                    .map_err(|e| format!("Body read error: {}", e));
+            }
+            Ok(res) => {
+                last_err = format!("HTTP {} from {}", res.status(), base);
+            }
+            Err(e) => {
+                last_err = format!("Request failed for {}: {}", base, e);
+            }
+        }
+        if i + 1 < mirrors.len() {
+            tokio::time::sleep(Duration::from_millis(150 * (1 << i))).await;
+        }
+    }
+    Err(last_err)
+}
+
 pub fn run() {
     let discord_manager: SharedDiscordManager = Arc::new(Mutex::new(DiscordManager::new()));
     let worker_manager = discord_manager.clone();
@@ -359,7 +429,8 @@ pub fn run() {
             get_stream_port,
             get_youtube_stream_url,
             toggle_miniplayer,
-            synthesize_rj_speech
+            synthesize_rj_speech,
+            radio_browser_request
         ])
         .setup(move |app| {
             let app_handle = app.handle().clone();

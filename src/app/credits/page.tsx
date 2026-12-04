@@ -96,7 +96,20 @@ export default function CreditsPage() {
 
         {/* Footer Attribution Notice */}
         <div className="p-6 rounded-xl bg-zinc-950 border border-zinc-800/60 text-xs text-zinc-500 space-y-2">
-          <p className="font-semibold text-zinc-400">Notice of Attribution:</p>
+          <p className="font-semibold text-zinc-400">Live Radio, Map &amp; Lyrics Data Sources:</p>
+          <p>
+            - Radio Browser (https://www.radio-browser.info) — community-maintained internet radio directory (Public Domain / CC0). Live radio stream audio belongs exclusively to the respective broadcasters; MyuJiku plays live streams for personal listening only and never records or saves stream audio.
+          </p>
+          <p>
+            - Natural Earth &amp; world-atlas — public-domain country boundaries used for the interactive 3D Earth globe.
+          </p>
+          <p>
+            - GeoNames / Natural Earth Populated Places — major city coordinates for globe place search (CC BY 4.0 / Public Domain).
+          </p>
+          <p>
+            - LRCLIB (https://lrclib.net) — synced and plain lyrics lookup.
+          </p>
+          <p className="font-semibold text-zinc-400 pt-2">Notice of Attribution:</p>
           <p>
             - Microsoft Fluent Emoji is copyright (c) Microsoft Corporation and licensed under the MIT License.
           </p>
