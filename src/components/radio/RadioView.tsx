@@ -8,6 +8,14 @@ import { usePlayback } from '@/context/PlaybackContext';
 import { useSettings } from '@/lib/settings/useSettings';
 import { AM_MAX, AM_MIN, AM_STEP, FM_MAX, FM_MIN, FM_STEP } from '@/lib/radio/stations';
 import RadioStationsDrawer from './RadioStationsDrawer';
+import PlacesExplorer from './PlacesExplorer';
+import {
+  listDirectoryCountries,
+  queryPopularStations,
+  type RadioBrowserStation,
+  type RadioCountry,
+} from '@/lib/radio/directory';
+import { pushRecentPlace, type SelectedPlace } from '@/lib/radio/globe-data';
 
 const RadioStage3D = dynamic(() => import('./RadioStage3D'), {
   ssr: false,
@@ -45,7 +53,19 @@ export default function RadioView() {
   const isInRoom = Boolean(roomContext?.room && roomContext?.roomStatus === 'connected');
 
   const [drawerOpen, setDrawerOpen] = useState(true);
+  const [viewMode, setViewMode] = useState<'split' | 'globe' | 'radio'>('split');
+  const [countries, setCountries] = useState<RadioCountry[]>([]);
+  const [popularDots, setPopularDots] = useState<RadioBrowserStation[]>([]);
+  const [selectedPlace, setSelectedPlace] = useState<SelectedPlace>({
+    kind: 'world',
+    label: 'World',
+  });
   const simpleControls = settings.radio.simpleControls;
+
+  useEffect(() => {
+    listDirectoryCountries().then(setCountries).catch(() => {});
+    queryPopularStations(80).then(setPopularDots).catch(() => {});
+  }, []);
 
   useEffect(() => {
     setRadioActive(true);
@@ -127,6 +147,26 @@ export default function RadioView() {
         </div>
 
         <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-lg bg-white/5 border border-white/10 p-0.5 text-[11px]">
+            {([
+              { id: 'globe', label: 'Globe' },
+              { id: 'radio', label: 'Radio' },
+              { id: 'split', label: 'Split' },
+            ] as const).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setViewMode(m.id)}
+                className={`px-2.5 py-0.5 rounded font-semibold cursor-pointer ${
+                  viewMode === m.id
+                    ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
+                    : 'text-zinc-300 hover:text-white'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             onClick={() => updateSettings('radio', { simpleControls: !simpleControls })}
@@ -151,7 +191,28 @@ export default function RadioView() {
       {/* Main Stage + Stations Drawer */}
       <div className="flex flex-col lg:flex-row gap-4 items-stretch">
         <div className="flex-1 flex flex-col gap-3 min-w-0">
-          <RadioStage3D />
+          {(viewMode === 'globe' || viewMode === 'split') && (
+            <PlacesExplorer
+              countries={countries}
+              stations={popularDots}
+              selectedPlace={selectedPlace}
+              quality3d={settings.radio.quality3d}
+              onSelectPlace={(place) => {
+                setSelectedPlace(place);
+                pushRecentPlace(place);
+                setDrawerOpen(true);
+              }}
+              onTuneToPlace={(place) => {
+                setSelectedPlace(place);
+                pushRecentPlace(place);
+                if (viewMode === 'globe') setViewMode('radio');
+              }}
+            />
+          )}
+
+          {(viewMode === 'radio' || viewMode === 'split') && (
+            <RadioStage3D />
+          )}
 
           {/* Slim On-Air Card & RJ Captions */}
           <div className="p-3.5 rounded-xl bg-[#0e0e12] border border-[#22222b] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
