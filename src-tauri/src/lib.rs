@@ -386,6 +386,16 @@ async fn radio_browser_request(path: String, method: Option<String>) -> Result<S
     Err(last_err)
 }
 
+#[tauri::command]
+fn get_radio_proxy_token(state: tauri::State<'_, Arc<StreamServerState>>) -> String {
+    state.radio_token.clone()
+}
+
+#[tauri::command]
+fn allow_radio_stream_url(url: String, state: tauri::State<'_, Arc<StreamServerState>>) {
+    state.allow_radio_url(&url);
+}
+
 pub fn run() {
     let discord_manager: SharedDiscordManager = Arc::new(Mutex::new(DiscordManager::new()));
     let worker_manager = discord_manager.clone();
@@ -414,7 +424,7 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .manage(discord_manager)
-        .manage(stream_state)
+        .manage(stream_state.clone())
         .invoke_handler(tauri::generate_handler![
             get_discord_status,
             get_discord_debug_info,
@@ -430,7 +440,9 @@ pub fn run() {
             get_youtube_stream_url,
             toggle_miniplayer,
             synthesize_rj_speech,
-            radio_browser_request
+            radio_browser_request,
+            get_radio_proxy_token,
+            allow_radio_stream_url
         ])
         .setup(move |app| {
             let app_handle = app.handle().clone();
@@ -642,8 +654,8 @@ pub fn run() {
                 .build(app)?;
 
             let full_bridge_script = format!(
-                "window.__MYUJIKU_STREAM_PORT__ = {};\n{}",
-                stream_port, BRIDGE_SCRIPT
+                "window.__MYUJIKU_STREAM_PORT__ = {};\nwindow.__MYUJIKU_RADIO_TOKEN__ = {:?};\n{}",
+                stream_port, stream_state.radio_token, BRIDGE_SCRIPT
             );
 
             let _main_window = tauri::WebviewWindowBuilder::new(app, "main", webview_url)

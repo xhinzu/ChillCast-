@@ -7,26 +7,75 @@ export interface LiveIcyMeta {
   raw?: string;
 }
 
+export type RadioBufferMode = 'low_latency' | 'balanced' | 'stable';
+
 export interface LivePlayerCallbacks {
   onStatus?: (status: 'connecting' | 'buffering' | 'live' | 'error') => void;
   onNotice?: (notice: string | null) => void;
   onIcyMeta?: (meta: LiveIcyMeta | null) => void;
 }
 
-/**
- * Live audio stream controller for internet radio stations.
- * Connects to DspEngine when CORS or local desktop proxy permits.
- */
+export function isHttpBlockedInWeb(station: Pick<RadioStation, 'urlResolved' | 'isReal'>): boolean {
+  if (!station.isReal || !station.urlResolved) return false;
+  if (typeof window === 'undefined') return false;
+  const isDesktop = Boolean((window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
+  if (isDesktop) return false;
+  return window.location.protocol === 'https:' && /^http:\/\//i.test(station.urlResolved);
+}
+
 class LiveRadioPlayer {
   private audio: HTMLAudioElement | null = null;
+  private hlsInstance: { destroy: () => void } | null = null;
+  private metaPollTimer: ReturnType<typeof setInterval> | null = null;
   private currentStationId: string | null = null;
   private callbacks: LivePlayerCallbacks = {};
   private volume = 0.8;
   private muted = false;
   private hasCors = true;
+  private lastIcyRaw = '';
+  private bufferMode: RadioBufferMode = 'balanced';
 
   public setCallbacks(cb: LivePlayerCallbacks): void {
     this.callbacks = cb;
+  }
+
+  public setBufferMode(mode: RadioBufferMode): void {
+    this.bufferMode = mode;
+  }
+
+  private isDesktop(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      Boolean((window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__)
+    );
+  }
+
+  private async resolvePlayableUrl(rawUrl: string): Promise<{
+    url: string;
+    proxyBase: string | null;
+    token: string | null;
+  }> {
+    if (!this.isDesktop()) {
+      return { url: rawUrl, proxyBase: null, token: null };
+    }
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('allow_radio_stream_url', { url: rawUrl });
+      const win = window as unknown as {
+        __MYUJIKU_STREAM_PORT__?: number;
+        __MYUJIKU_RADIO_TOKEN__?: string;
+      };
+      const port = win.__MYUJIKU_STREAM_PORT__ || (await invoke<number>('get_stream_port'));
+      const token = win.__MYUJIKU_RADIO_TOKEN__ || (await invoke<string>('get_radio_proxy_token'));
+      const proxyBase = `http://127.0.0.1:${port}`;
+      return {
+        url: `${proxyBase}/radio/stream?token=${encodeURIComponent(token)}&url=${encodeURIComponent(rawUrl)}`,
+        proxyBase,
+        token,
+      };
+    } catch {
+      return { url: rawUrl, proxyBase: null, token: null };
+    }
   }
 
   private ensureAudio(withCors: boolean): HTMLAudioElement {
@@ -47,8 +96,7 @@ class LiveRadioPlayer {
         this.callbacks.onStatus?.('buffering');
       });
       el.addEventListener('error', () => {
-        // If CORS failed in browser, retry once without crossOrigin
-        if (this.hasCors && this.audio?.src) {
+        if (this.hasCors && this.audio?.src && !this.isDesktop()) {
           const fallbackSrc = this.audio.src;
           this.hasCors = false;
           this.audio.crossOrigin = null;
@@ -67,9 +115,7 @@ class LiveRadioPlayer {
       this.audio = el;
     }
 
-    if (withCors && !this.hasCors) {
-      this.hasCors = true;
-    }
+    this.hasCors = withCors;
     this.audio.crossOrigin = withCors ? 'anonymous' : null;
     if (withCors) {
       try {
@@ -79,22 +125,93 @@ class LiveRadioPlayer {
     return this.audio;
   }
 
+  private startMetaPolling(proxyBase: string, token: string): void {
+    this.stopMetaPolling();
+    this.lastIcyRaw = '';
+    this.metaPollTimer = setInterval(async () => {
+      try {
+        const res = await fetch(`${proxyBase}/radio/meta?token=${encodeURIComponent(token)}`);
+        if (!res.ok) return;
+        const data = (await res.json()) as { raw?: string; artist?: string; title?: string } | null;
+        if (data && data.raw && data.raw !== this.lastIcyRaw) {
+          this.lastIcyRaw = data.raw;
+          this.callbacks.onIcyMeta?.({
+            raw: data.raw,
+            artist: data.artist || undefined,
+            title: data.title || undefined,
+          });
+        }
+      } catch {}
+    }, 2500);
+  }
+
+  private stopMetaPolling(): void {
+    if (this.metaPollTimer) {
+      clearInterval(this.metaPollTimer);
+      this.metaPollTimer = null;
+    }
+  }
+
   public async playStation(station: RadioStation): Promise<void> {
     if (!station.urlResolved) {
       this.callbacks.onStatus?.('error');
       return;
     }
+    if (isHttpBlockedInWeb(station)) {
+      this.callbacks.onNotice?.('This http:// stream requires the Desktop app');
+      this.callbacks.onStatus?.('error');
+      return;
+    }
+
+    this.stop();
     this.currentStationId = station.id;
     this.callbacks.onStatus?.('connecting');
     this.callbacks.onNotice?.(null);
     this.callbacks.onIcyMeta?.(null);
 
+    const { url: playableUrl, proxyBase, token } = await this.resolvePlayableUrl(station.urlResolved);
     const el = this.ensureAudio(true);
-    el.src = station.urlResolved;
     this.applyVolume();
+
+    if (proxyBase && token) {
+      this.startMetaPolling(proxyBase, token);
+    }
+
     try {
       await getDspEngine().resumeContext();
     } catch {}
+
+    const isHls = Boolean(station.hls || /\.m3u8(\?|$)/i.test(station.urlResolved));
+    if (isHls) {
+      try {
+        const HlsMod = await import('hls.js');
+        const Hls = HlsMod.default;
+        if (Hls && Hls.isSupported()) {
+          const maxBuf =
+            this.bufferMode === 'low_latency' ? 8 : this.bufferMode === 'stable' ? 40 : 20;
+          const hls = new Hls({
+            lowLatencyMode: this.bufferMode === 'low_latency',
+            maxBufferLength: maxBuf,
+          });
+          this.hlsInstance = hls;
+          hls.loadSource(station.urlResolved);
+          hls.attachMedia(el);
+          hls.on(Hls.Events.MANIFEST_PARSED, () => {
+            el.play().catch(() => this.callbacks.onStatus?.('error'));
+          });
+          hls.on(Hls.Events.ERROR, (_evt, data) => {
+            if (data.fatal) {
+              this.callbacks.onStatus?.('error');
+            }
+          });
+          return;
+        }
+      } catch {
+        // Fallback to native HLS (Safari) or direct URL
+      }
+    }
+
+    el.src = playableUrl;
     try {
       await el.play();
     } catch {
@@ -104,6 +221,13 @@ class LiveRadioPlayer {
 
   public stop(): void {
     this.currentStationId = null;
+    this.stopMetaPolling();
+    if (this.hlsInstance) {
+      try {
+        this.hlsInstance.destroy();
+      } catch {}
+      this.hlsInstance = null;
+    }
     if (this.audio) {
       try {
         this.audio.pause();
