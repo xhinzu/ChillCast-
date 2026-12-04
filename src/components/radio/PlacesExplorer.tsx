@@ -72,8 +72,10 @@ export default function PlacesExplorer({
   const use2DMap = !webglAvailable || quality3d === 'low' || quality3d === '2d';
 
   useEffect(() => {
-    setRecentPlaces(loadRecentPlaces());
-    setFavoritePlaces(loadFavoritePlaces());
+    queueMicrotask(() => {
+      setRecentPlaces(loadRecentPlaces());
+      setFavoritePlaces(loadFavoritePlaces());
+    });
   }, [selectedPlace]);
 
   useEffect(() => {
@@ -82,7 +84,7 @@ export default function PlacesExplorer({
         .then((list) => setStates(list.slice(0, 40)))
         .catch(() => setStates([]));
     } else {
-      setStates([]);
+      queueMicrotask(() => setStates([]));
     }
   }, [selectedPlace.countryName]);
 
@@ -470,3 +472,4 @@ export default function PlacesExplorer({
     </div>
   );
 }
+

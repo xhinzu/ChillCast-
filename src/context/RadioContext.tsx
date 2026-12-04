@@ -187,7 +187,9 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
   const hasCustomClipsRef = useRef<boolean>(false);
   const advancingTrackIdRef = useRef<string | null>(null);
   const streamMachineRef = useRef(streamMachine);
-  streamMachineRef.current = streamMachine;
+  useEffect(() => {
+    streamMachineRef.current = streamMachine;
+  }, [streamMachine]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -438,7 +440,9 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
       if (tuneDebounceRef.current) clearTimeout(tuneDebounceRef.current);
       // Moving away fades back to static
       getLiveRadioPlayer().stop();
-      setStreamMachine((prev) => transitionStreamState(prev, { type: 'STOP' }));
+      queueMicrotask(() => {
+        setStreamMachine((prev) => transitionStreamState(prev, { type: 'STOP' }));
+      });
       return;
     }
     if (lastLockedStationIdRef.current === activeStation.id) return;
@@ -546,9 +550,11 @@ export function RadioProvider({ children }: { children: React.ReactNode }) {
           advancingTrackIdRef.current = currentTrackId || '__advancing__';
           getRadioAudio().playStationIdentChime(activeStation.jingleSeed);
           void playback.playCustomTrackList([targetTrack], 0);
-          setUpcomingSchedule({
-            nextTrack: nextB.track.id !== currentTrackId ? nextB.nextTrack : nextB.nextNextTrack,
-            nextNextTrack: nextB.nextNextTrack,
+          queueMicrotask(() => {
+            setUpcomingSchedule({
+              nextTrack: nextB.track.id !== currentTrackId ? nextB.nextTrack : nextB.nextNextTrack,
+              nextNextTrack: nextB.nextNextTrack,
+            });
           });
         }
       }

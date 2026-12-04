@@ -23,7 +23,7 @@ export default function RadioSection() {
 
   useEffect(() => {
     listCustomRjClips().then(setClips).catch(() => {});
-    setVoices(listAvailableBrowserVoices());
+    Promise.resolve().then(() => setVoices(listAvailableBrowserVoices()));
   }, []);
 
   const handleUploadClips = async (files: FileList | null) => {
@@ -411,6 +411,113 @@ export default function RadioSection() {
               ))}
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Live Internet Radio */}
+      <div className="bg-[#17171a] border border-[#282830] rounded-xl p-4 space-y-3">
+        <div>
+          <h4 className="text-xs font-semibold text-white">Live Internet Radio</h4>
+          <p className="text-[11px] text-zinc-400">
+            Globe tuning, stream buffering, privacy, and live metadata preferences
+          </p>
+        </div>
+
+        {(
+          [
+            {
+              key: 'autoTuneOnPick',
+              title: 'Auto-tune after picking a place',
+              desc: 'Immediately tune to the strongest local station when selecting a place on the globe',
+            },
+            {
+              key: 'rememberLastStation',
+              title: 'Remember last station',
+              desc: 'Restore your last tuned place and station when opening Radio',
+            },
+            {
+              key: 'countListens',
+              title: 'Count my listens to help the directory',
+              desc: 'Send anonymous station click counts to Radio Browser once per session',
+            },
+            {
+              key: 'pauseAndResumeLive',
+              title: 'Pause and resume live',
+              desc: 'Stop the stream when paused and reconnect fresh instead of only muting',
+            },
+            {
+              key: 'preferHttps',
+              title: 'Prefer HTTPS streams',
+              desc: 'Rank secure HTTPS streams higher (required in web browsers)',
+            },
+            {
+              key: 'lowDataMode',
+              title: 'Low data mode',
+              desc: 'Prefer lower-bitrate streams (64-96 kbps) when building the dial',
+            },
+            {
+              key: 'liveLyricsEnabled',
+              title: 'Live song lyrics lookup',
+              desc: 'Allow optional LRCLIB lyrics lookup for ICY stream titles',
+            },
+            {
+              key: 'showStationLogos',
+              title: 'Show station logos',
+              desc: 'Display broadcaster favicons in the On-Air card and Stations drawer',
+            },
+          ] as const
+        ).map((item) => {
+          const checked = Boolean(r[item.key]);
+          return (
+            <div key={item.key} className="flex items-center justify-between gap-4 pt-2.5 border-t border-[#22222a]">
+              <div>
+                <h5 className="text-xs font-semibold text-white">{item.title}</h5>
+                <p className="text-[11px] text-zinc-400">{item.desc}</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={checked}
+                onClick={() => updateSettings('radio', { [item.key]: !checked })}
+                style={{ backgroundColor: checked ? 'var(--accent)' : '#2e2e36' }}
+                className="relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors"
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                    checked ? 'translate-x-4' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+          );
+        })}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2.5 border-t border-[#22222a]">
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-white block">Buffer Mode</span>
+            <select
+              value={r.bufferMode}
+              onChange={(e) => updateSettings('radio', { bufferMode: e.target.value as 'normal' | 'high' })}
+              className="w-full px-2.5 py-1.5 rounded-lg bg-[#111115] border border-[#282830] text-xs text-white"
+            >
+              <option value="normal">Normal (Low latency)</option>
+              <option value="high">High (More resilient on weak Wi-Fi)</option>
+            </select>
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] font-semibold text-white block">Default Country Code</span>
+            <input
+              type="text"
+              maxLength={2}
+              placeholder="Auto / World (e.g. US, GB, JP)"
+              value={r.defaultPlace || ''}
+              onChange={(e) => {
+                const v = e.target.value.toUpperCase().replace(/[^A-Z]/g, '');
+                updateSettings('radio', { defaultPlace: v || null });
+              }}
+              className="w-full px-2.5 py-1.5 rounded-lg bg-[#111115] border border-[#282830] text-xs text-white placeholder:text-zinc-500 uppercase font-mono"
+            />
+          </label>
         </div>
       </div>
 

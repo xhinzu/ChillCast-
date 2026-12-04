@@ -551,7 +551,7 @@ impl<R: Read> Read for IcyStrippingReader<R> {
         if self.metaint == 0 {
             return self.inner.read(out);
         }
-        let mut raw_buf = vec![0u8; out.len().max(256).min(8192)];
+        let mut raw_buf = vec![0u8; out.len().clamp(256, 8192)];
         loop {
             let n = self.inner.read(&mut raw_buf)?;
             if n == 0 {

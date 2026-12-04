@@ -76,14 +76,19 @@ export default function RadioView() {
   // Fetch LRCLIB lyrics when live radio lyrics toggle is ON and ICY metadata updates
   useEffect(() => {
     if (!showLiveLyrics || !activeStation?.isReal || !icyMeta?.title || !currentSongEligible) {
-      setLiveLyricsLines([]);
-      setLiveLyricsPlain(null);
-      setLiveLyricsElapsed(0);
+      queueMicrotask(() => {
+        setLiveLyricsLines([]);
+        setLiveLyricsPlain(null);
+        setLiveLyricsElapsed(0);
+      });
       return;
     }
     let cancelled = false;
-    setLiveLyricsLoading(true);
-    setLiveLyricsElapsed(0);
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setLiveLyricsLoading(true);
+      setLiveLyricsElapsed(0);
+    });
     void lookupLiveRadioLyrics(icyMeta.title, icyMeta.artist).then((res) => {
       if (cancelled) return;
       setLiveLyricsLoading(false);

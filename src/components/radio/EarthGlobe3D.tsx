@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Canvas, ThreeEvent, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
@@ -240,17 +240,15 @@ function GlobeScene({
 
 export default function EarthGlobe3D(props: EarthGlobe3DProps) {
   const [hoverInfo, setHoverInfo] = useState<{ name: string; count?: number } | null>(null);
-  const [webglError, setWebglError] = useState(false);
-
-  useEffect(() => {
+  const [webglError, setWebglError] = useState(() => {
+    if (typeof document === 'undefined') return false;
     try {
       const canvas = document.createElement('canvas');
-      const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
-      if (!gl) setWebglError(true);
+      return !(canvas.getContext('webgl2') || canvas.getContext('webgl'));
     } catch {
-      setWebglError(true);
+      return true;
     }
-  }, []);
+  });
 
   if (webglError) {
     return null;
@@ -284,3 +282,4 @@ export default function EarthGlobe3D(props: EarthGlobe3DProps) {
     </div>
   );
 }
+

@@ -142,6 +142,7 @@ export interface ShortcutsSettings {
 export interface RadioPresetSlot {
   slot: number; // 1..6
   stationId: string;
+  stationUuid?: string;
   frequency: number;
   band: 'FM' | 'AM';
   name: string;
@@ -167,6 +168,19 @@ export interface RadioSettings {
   rjPersonaVoices: Record<string, string>;
   simpleControls: boolean;
   presets: RadioPresetSlot[];
+  // Part 6 real-radio settings
+  defaultPlace: string | null;
+  rememberLastStation: boolean;
+  autoTuneOnPick: boolean;
+  countListens: boolean;
+  pauseAndResumeLive: boolean;
+  bufferMode: 'normal' | 'high';
+  preferHttps: boolean;
+  lowDataMode: boolean;
+  liveLyricsEnabled: boolean;
+  showStationLogos: boolean;
+  lastStationUuid: string | null;
+  lastPlaceCode: string | null;
 }
 
 export interface AppSettings {
@@ -205,7 +219,7 @@ export const DEFAULT_KEY_BINDINGS: Record<string, string> = {
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  version: 3,
+  version: 4,
   appearance: {
     theme: 'dark',
     uiSkin: 'classic',
@@ -310,10 +324,45 @@ export const DEFAULT_SETTINGS: AppSettings = {
     rjPersonaVoices: {},
     simpleControls: false,
     presets: [],
+    defaultPlace: null,
+    rememberLastStation: true,
+    autoTuneOnPick: false,
+    countListens: true,
+    pauseAndResumeLive: false,
+    bufferMode: 'normal',
+    preferHttps: true,
+    lowDataMode: false,
+    liveLyricsEnabled: true,
+    showStationLogos: true,
+    lastStationUuid: null,
+    lastPlaceCode: null,
   },
 };
 
 let cachedSettings: AppSettings | null = null;
+
+/**
+ * Migrates radio presets when upgrading from schema v3 (virtual YouTube radio)
+ * to v4 (real Radio Browser stations + personal stations).
+ */
+export function migrateRadioPresets(
+  previousVersion: unknown,
+  rawPresets: unknown
+): RadioPresetSlot[] {
+  if (!Array.isArray(rawPresets)) return [];
+  const ver = typeof previousVersion === 'number' ? previousVersion : 0;
+  return rawPresets.filter((p): p is RadioPresetSlot => {
+    if (!p || typeof p !== 'object') return false;
+    const slot = p as Partial<RadioPresetSlot>;
+    if (typeof slot.stationId !== 'string') return false;
+    if (ver >= 4) return true;
+    // Keep personal stations and any presets that already have a real stationUuid
+    return (
+      slot.stationId.startsWith('personal-') ||
+      typeof slot.stationUuid === 'string'
+    );
+  });
+}
 
 /**
  * Migration helper: loads legacy individual keys from localStorage
@@ -401,7 +450,7 @@ function loadAndMigrateSettings(): AppSettings {
             ...DEFAULT_SETTINGS.radio,
             ...(parsed.radio || {}),
             rjPersonaVoices: { ...(parsed.radio?.rjPersonaVoices || {}) },
-            presets: Array.isArray(parsed.radio?.presets) ? parsed.radio.presets : [],
+            presets: migrateRadioPresets(parsed.version, parsed.radio?.presets),
           },
         };
       } catch (err) {
