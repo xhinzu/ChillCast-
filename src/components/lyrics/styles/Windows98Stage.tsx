@@ -56,6 +56,17 @@ function BlissWallpaper({ variant }: { variant: Windows98StyleSettings['desktopW
   if (variant === 'teal_98') {
     return <div className="absolute inset-0 bg-[#008080]" />;
   }
+  if (variant === 'bliss') {
+    return (
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <img
+          src="/lyrics/windows98/bliss-wallpaper.jpg"
+          alt="Windows Bliss Wallpaper"
+          className="w-full h-full object-cover"
+        />
+      </div>
+    );
+  }
   const isNight = variant === 'midnight';
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none">

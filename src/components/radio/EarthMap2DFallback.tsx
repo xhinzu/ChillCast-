@@ -183,3 +183,4 @@ export default function EarthMap2DFallback({
     </div>
   );
 }
+

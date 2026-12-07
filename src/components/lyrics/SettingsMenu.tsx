@@ -11,6 +11,8 @@ import {
   DiscTuningSettings,
   Windows98StyleSettings,
   PlayerStyleSettings,
+  RetroPhoneStyleSettings,
+  RetroPhoneThemeColor,
   EdgeGlowMode,
   EdgeGlowColorSource,
   EdgeGlowStyleOption,
@@ -20,10 +22,12 @@ import {
   DEFAULT_DISC_TUNING,
   DEFAULT_WINDOWS98_SETTINGS,
   DEFAULT_PLAYER_SETTINGS,
+  DEFAULT_RETRO_PHONE_SETTINGS,
   DEFAULT_INTENSE_EFFECTS,
 } from '@/lib/lyrics/settings';
 import { WINDOWS98_STICKERS } from './styles/Windows98Stage';
 import { PLAYER_BACKGROUNDS } from './styles/PlayerStage';
+import { RETRO_PHONE_COLORS } from './styles/RetroPhoneStage';
 import { loadLyricTransform, saveLyricTransform } from '@/lib/lyrics/transform';
 import { Z_INDEX } from '@/constants/zIndex';
 
@@ -39,6 +43,7 @@ type MenuPage =
   | 'disc'
   | 'windows98'
   | 'player'
+  | 'retro_phone'
   | 'font'
   | 'edge-glow'
   | 'colors'
@@ -55,6 +60,7 @@ const STYLE_LABELS: { id: LyricsStyle; label: string; badge?: string }[] = [
   { id: 'disc', label: 'Disc', badge: 'Spinning CD' },
   { id: 'windows98', label: 'Windows 98', badge: 'Media Player' },
   { id: 'player', label: 'Player', badge: 'Scenic' },
+  { id: 'retro_phone', label: 'Retro Phone', badge: 'Pixel LCD' },
   { id: 'fisheye', label: 'Fisheye', badge: '3D Cylinder' },
   { id: 'codestyle', label: 'Codestyle', badge: 'Editor' },
   { id: 'branches', label: 'Branches', badge: 'Tree' },
@@ -461,6 +467,38 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
                           ? 'Song Cover Art'
                           : PLAYER_BACKGROUNDS[settings.player?.bgIndex ?? 0]?.label || 'Flower Garden'}{' '}
                         • {settings.player?.visibleLines ?? 5} lines
+                      </p>
+                    </div>
+                  </div>
+                  <svg className="w-4 h-4 text-zinc-500 group-hover:text-white transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+              )}
+
+              {/* Retro Phone Style Settings (visible only when Retro Phone style is active) */}
+              {settings.style === 'retro_phone' && (
+                <button
+                  type="button"
+                  onClick={() => setActivePage('retro_phone')}
+                  className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[#18181c] hover:bg-[#222228] border border-white/15 hover:border-white/30 transition-all cursor-pointer group text-left"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-300 flex items-center justify-center shrink-0">
+                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <rect x="6" y="2" width="12" height="20" rx="3" />
+                        <line x1="10" y1="18" x2="14" y2="18" />
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-white">
+                        Retro Phone Settings
+                      </p>
+                      <p className="text-[11px] text-zinc-400">
+                        {settings.retroPhone?.themeColor === 'custom'
+                          ? 'Custom LCD'
+                          : RETRO_PHONE_COLORS[settings.retroPhone?.themeColor || 'crimson']?.label || 'Crimson Red'}{' '}
+                        • {settings.retroPhone?.revealMode === 'line' ? 'Line' : 'Word'}
                       </p>
                     </div>
                   </div>
@@ -2105,6 +2143,227 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
                         type="checkbox"
                         checked={Boolean(pl[item.key])}
                         onChange={(e) => updatePlayer({ [item.key]: e.target.checked })}
+                        className="w-4 h-4 rounded bg-[#202020] border-zinc-600 cursor-pointer accent-white"
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* ============================================================== */}
+          {/* RETRO PHONE STYLE CUSTOMIZATION SUBMENU                        */}
+          {/* ============================================================== */}
+          {activePage === 'retro_phone' && (() => {
+            const rp = settings.retroPhone || DEFAULT_RETRO_PHONE_SETTINGS;
+            const updateRp = (partial: Partial<RetroPhoneStyleSettings>) =>
+              updateSettings({ retroPhone: { ...rp, ...partial } });
+
+            return (
+              <div className="space-y-3.5 animate-in fade-in duration-150">
+                {renderSubmenuHeader('Retro Phone Settings', () =>
+                  updateSettings({ retroPhone: { ...DEFAULT_RETRO_PHONE_SETTINGS } })
+                )}
+
+                {/* LCD Screen Color */}
+                <div className="space-y-1.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    LCD Backlight Color
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5 bg-[#18181c] p-2 rounded-xl border border-[#26262e]">
+                    {(Object.keys(RETRO_PHONE_COLORS) as Exclude<RetroPhoneThemeColor, 'custom'>[]).map((key) => {
+                      const c = RETRO_PHONE_COLORS[key];
+                      const active = rp.themeColor === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => updateRp({ themeColor: key })}
+                          className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                            active ? 'border-white bg-white/10 text-white' : 'border-transparent text-zinc-300 hover:bg-white/5'
+                          }`}
+                        >
+                          <span className="w-3.5 h-3.5 rounded-full border border-black/40 shrink-0" style={{ backgroundColor: c.bg }} />
+                          <span className="truncate">{c.label}</span>
+                        </button>
+                      );
+                    })}
+                    <label
+                      className={`col-span-2 flex items-center justify-between px-2 py-1.5 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                        rp.themeColor === 'custom' ? 'border-white bg-white/10 text-white' : 'border-white/5 text-zinc-300 hover:bg-white/5'
+                      }`}
+                    >
+                      <span>Custom Color</span>
+                      <input
+                        type="color"
+                        value={rp.customBgColor || '#d60909'}
+                        onChange={(e) => updateRp({ themeColor: 'custom', customBgColor: e.target.value })}
+                        className="w-6 h-5 bg-transparent border-0 cursor-pointer"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Sky Art Motif */}
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Top Sky Icon
+                  </span>
+                  <div className="grid grid-cols-4 gap-1 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                    {([
+                      { id: 'moon_clouds', label: 'Moon' },
+                      { id: 'sun_clouds', label: 'Sun' },
+                      { id: 'stars', label: 'Stars' },
+                      { id: 'none', label: 'Off' },
+                    ] as const).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => updateRp({ skyArt: item.id })}
+                        className={`py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                          (rp.skyArt || 'moon_clouds') === item.id ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Reveal Mode & Clock Mode */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Lyric Reveal
+                    </span>
+                    <div className="grid grid-cols-2 gap-1 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                      {(['word', 'line'] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => updateRp({ revealMode: m })}
+                          className={`py-1 rounded-lg text-[11px] font-semibold capitalize cursor-pointer ${
+                            (rp.revealMode || 'word') === m ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Clock
+                    </span>
+                    <div className="grid grid-cols-2 gap-1 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                      {(['live', 'track'] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => updateRp({ clockMode: m })}
+                          className={`py-1 rounded-lg text-[11px] font-semibold capitalize cursor-pointer ${
+                            (rp.clockMode || 'live') === m ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          {m}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Frame Size & Artwork Style */}
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Phone Size
+                  </span>
+                  <div className="grid grid-cols-3 gap-1 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                    {(['compact', 'standard', 'wide'] as const).map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => updateRp({ frameSize: sz })}
+                        className={`py-1.5 rounded-lg text-[11px] font-semibold capitalize cursor-pointer ${
+                          (rp.frameSize || 'standard') === sz ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {sz}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Corner Artwork Style
+                  </span>
+                  <div className="grid grid-cols-3 gap-1 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                    {([
+                      { id: 'card', label: 'Card' },
+                      { id: 'dithered', label: 'Mono LCD' },
+                      { id: 'circle', label: 'Circle' },
+                    ] as const).map((st) => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => updateRp({ artworkStyle: st.id })}
+                        className={`py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                          (rp.artworkStyle || 'card') === st.id ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* LCD Grid Intensity + Footer Label */}
+                <div className="p-3 rounded-xl bg-[#18181c] border border-[#26262e] space-y-2.5 text-xs">
+                  <div>
+                    <div className="flex justify-between mb-1">
+                      <span className="text-zinc-300">LCD Pixel Grid</span>
+                      <span className="font-mono text-zinc-200">{rp.lcdGridIntensity ?? 35}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={rp.lcdGridIntensity ?? 35}
+                      onChange={(e) => updateRp({ lcdGridIntensity: parseInt(e.target.value, 10) })}
+                      className="w-full h-1 bg-[#252528] rounded-lg appearance-none cursor-pointer accent-white"
+                    />
+                  </div>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] text-zinc-300 block">Bottom Center Label (optional)</span>
+                    <input
+                      type="text"
+                      maxLength={24}
+                      placeholder="Defaults to artist name"
+                      value={rp.footerLabel || ''}
+                      onChange={(e) => updateRp({ footerLabel: e.target.value })}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#111115] border border-[#2c2c34] text-xs text-white placeholder:text-zinc-500"
+                    />
+                  </label>
+                </div>
+
+                {/* Toggles */}
+                <div className="space-y-1.5">
+                  {([
+                    { key: 'showArtwork', label: 'Show Corner Cover Art' },
+                    { key: 'lcdGrid', label: 'Pixel LCD Dot-Matrix Grid' },
+                    { key: 'showSoftKeys', label: 'Show Bottom Soft Keys (menu / clear)' },
+                  ] as const).map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex items-center justify-between p-2.5 rounded-xl bg-[#18181c] border border-[#26262e] text-xs cursor-pointer select-none"
+                    >
+                      <span className="text-white font-semibold">{item.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(rp[item.key])}
+                        onChange={(e) => updateRp({ [item.key]: e.target.checked })}
                         className="w-4 h-4 rounded bg-[#202020] border-zinc-600 cursor-pointer accent-white"
                       />
                     </label>

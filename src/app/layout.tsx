@@ -10,6 +10,7 @@ import {
   Nunito_Sans,
   Jost,
   Playfair_Display,
+  Silkscreen,
 } from "next/font/google";
 import "./globals.css";
 import { createClient } from "@/lib/supabase/server";
@@ -58,6 +59,12 @@ const jostFont = Jost({
 
 const playfairFont = Playfair_Display({
   variable: "--font-playfair",
+  subsets: ["latin"],
+});
+
+const silkscreenFont = Silkscreen({
+  variable: "--font-silkscreen",
+  weight: ["400", "700"],
   subsets: ["latin"],
 });
 
@@ -117,7 +124,7 @@ export default async function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} ${interFont.variable} ${nunitoFont.variable} ${newsreaderFont.variable} ${arimoFont.variable} ${nunitoSansFont.variable} ${jostFont.variable} ${playfairFont.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${interFont.variable} ${nunitoFont.variable} ${newsreaderFont.variable} ${arimoFont.variable} ${nunitoSansFont.variable} ${jostFont.variable} ${playfairFont.variable} ${silkscreenFont.variable} h-full antialiased`}
     >
       <head>
         <script

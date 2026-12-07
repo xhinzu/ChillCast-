@@ -173,11 +173,20 @@ export async function resolveNextAutoplayTrack(
   // Autoplay is strictly disabled in Listen Together rooms
   if (isInRoom) return null;
 
-  // 1. Try YouTube Search for similar music
-  try {
-    const query = `${currentTrack.artist} ${currentTrack.title} similar music`;
-    const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(query)}`);
-    if (res.ok) {
+  // 1. Try YouTube Search for similar music (with broader fallback query)
+  const cleanArtist =
+    currentTrack.artist && !/^unknown/i.test(currentTrack.artist.trim())
+      ? currentTrack.artist.trim()
+      : '';
+  const queries = [
+    `${cleanArtist} ${currentTrack.title} similar music`.trim(),
+    cleanArtist ? `${cleanArtist} songs mix` : `${currentTrack.title} music`,
+  ];
+
+  for (const query of queries) {
+    try {
+      const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(query)}`);
+      if (!res.ok) continue;
       const data = await res.json();
       const results: { id: string; title: string; channel: string; duration?: string; thumbnail?: string }[] = data.results || [];
 
@@ -200,7 +209,7 @@ export async function resolveNextAutoplayTrack(
 
       const valid = filterCandidates(candidates, historyTrackIds, recentArtists);
       if (valid.length > 0) {
-        const selected = valid[0];
+        const selected = valid[Math.floor(Math.random() * Math.min(3, valid.length))];
         return {
           track: {
             id: selected.id,
@@ -215,9 +224,9 @@ export async function resolveNextAutoplayTrack(
           reason: `Similar to ${currentTrack.title}`,
         };
       }
+    } catch (err) {
+      console.warn('[Autoplay] Search candidate resolution notice:', err);
     }
-  } catch (err) {
-    console.warn('[Autoplay] Search candidate resolution notice:', err);
   }
 
   // 2. Fallback to Liked Songs

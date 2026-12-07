@@ -352,6 +352,51 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
   const playCustomTrackListRef = useRef<((tracks: TrackInfo[], startIndex?: number) => Promise<void>) | null>(null);
   const playInjectedTrackRef = useRef<((track: TrackInfo) => Promise<void>) | null>(null);
 
+  const playAutoplayOnDemand = useCallback(
+    async (endedTrack: TrackInfo) => {
+      if (isInListenTogetherRoom()) return;
+      if (typeof window !== 'undefined' && (window as unknown as { __MYUJIKU_RADIO_ACTIVE__?: boolean }).__MYUJIKU_RADIO_ACTIVE__) return;
+      const settings = getSettings();
+      if (!settings.playback.autoplay) return;
+      if (!playCustomTrackListRef.current) return;
+
+      try {
+        const sourceMode = settings.playback.autoplaySource || 'familiar';
+        const picks = await resolveAutoplayQueue(
+          endedTrack,
+          historyTrackIdsRef.current,
+          recentArtistsRef.current,
+          false,
+          sourceMode,
+          3,
+          sessionRemovedPickIdsRef.current
+        );
+        if (picks.length > 0 && playCustomTrackListRef.current) {
+          const [first, ...rest] = picks;
+          syncAutoplayQueue(rest);
+          setIsSmartPickTrack(false);
+          setIsAutoplayTrack(true);
+          setAutoplayReason(first.reason);
+          await playCustomTrackListRef.current([first.track], 0);
+          return;
+        }
+        const fallback = await resolveNextAutoplayTrack(
+          endedTrack,
+          historyTrackIdsRef.current,
+          recentArtistsRef.current,
+          false
+        );
+        if (fallback && playCustomTrackListRef.current) {
+          setIsSmartPickTrack(false);
+          setIsAutoplayTrack(true);
+          setAutoplayReason(fallback.reason);
+          await playCustomTrackListRef.current([fallback.track], 0);
+        }
+      } catch {}
+    },
+    [syncAutoplayQueue]
+  );
+
   // Bind subscriptions from an adapter
   const attachAdapterListeners = useCallback((adapter: PlaybackAdapter) => {
     const unsubPos = adapter.onPositionChange((pos) => {
@@ -360,13 +405,12 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
       const d = adapter.getDuration();
       if (d > 0) {
         setDuration(d);
-        // Prefetch next candidate ~20s before song ends
-        if (d - pos <= 22 && currentTrack) {
+        // Prefetch next candidate ~30s before song ends
+        if (d - pos <= 30 && currentTrack) {
           if (isShuffleRef.current && shuffleModeRef.current === 'smart' && !isInListenTogetherRoom()) {
             triggerSmartPickPrefetch(currentTrack);
-          } else {
-            triggerAutoplayPrefetch(currentTrack);
           }
+          triggerAutoplayPrefetch(currentTrack);
         }
       }
     });
@@ -448,29 +492,36 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
             playCustomTrackListRef.current(tracks, 0);
           } else if (
             !isInListenTogetherRoom() &&
-            upcomingAutoplayQueueRef.current.length > 0 &&
+            !(typeof window !== 'undefined' && (window as unknown as { __MYUJIKU_RADIO_ACTIVE__?: boolean }).__MYUJIKU_RADIO_ACTIVE__) &&
             getSettings().playback.autoplay
           ) {
+            if (upcomingAutoplayQueueRef.current.length > 0) {
+              const [nextPick, ...rest] = upcomingAutoplayQueueRef.current;
+              syncAutoplayQueue(rest);
+              setIsSmartPickTrack(false);
+              setIsAutoplayTrack(true);
+              setAutoplayReason(nextPick.reason);
+              playCustomTrackListRef.current([nextPick.track], 0);
+            } else if (currentTrack || lastPlayedTrackRef.current) {
+              void playAutoplayOnDemand(currentTrack || lastPlayedTrackRef.current!);
+            }
+          }
+        } else if (
+          !isInListenTogetherRoom() &&
+          !(typeof window !== 'undefined' && (window as unknown as { __MYUJIKU_RADIO_ACTIVE__?: boolean }).__MYUJIKU_RADIO_ACTIVE__) &&
+          getSettings().playback.autoplay &&
+          playCustomTrackListRef.current
+        ) {
+          if (upcomingAutoplayQueueRef.current.length > 0) {
             const [nextPick, ...rest] = upcomingAutoplayQueueRef.current;
             syncAutoplayQueue(rest);
             setIsSmartPickTrack(false);
             setIsAutoplayTrack(true);
             setAutoplayReason(nextPick.reason);
             playCustomTrackListRef.current([nextPick.track], 0);
+          } else if (currentTrack || lastPlayedTrackRef.current) {
+            void playAutoplayOnDemand(currentTrack || lastPlayedTrackRef.current!);
           }
-        } else if (
-          !isInListenTogetherRoom() &&
-          !(typeof window !== 'undefined' && (window as unknown as { __MYUJIKU_RADIO_ACTIVE__?: boolean }).__MYUJIKU_RADIO_ACTIVE__) &&
-          upcomingAutoplayQueueRef.current.length > 0 &&
-          getSettings().playback.autoplay &&
-          playCustomTrackListRef.current
-        ) {
-          const [nextPick, ...rest] = upcomingAutoplayQueueRef.current;
-          syncAutoplayQueue(rest);
-          setIsSmartPickTrack(false);
-          setIsAutoplayTrack(true);
-          setAutoplayReason(nextPick.reason);
-          playCustomTrackListRef.current([nextPick.track], 0);
         }
       }
     });
@@ -482,7 +533,7 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
       unsubState();
       unsubErr();
     };
-  }, [currentTrack, triggerAutoplayPrefetch, triggerSmartPickPrefetch]);
+  }, [currentTrack, playAutoplayOnDemand, triggerAutoplayPrefetch, triggerSmartPickPrefetch]);
 
   // Initialize active adapter on mount or type change
   useEffect(() => {

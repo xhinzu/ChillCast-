@@ -9,6 +9,7 @@ export type LyricsStyle =
   | 'disc'
   | 'windows98'
   | 'player'
+  | 'retro_phone'
   | 'fisheye'
   | 'codestyle'
   | 'branches'
@@ -178,6 +179,45 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerStyleSettings = {
   visibleLines: 5,
 };
 
+export type RetroPhoneThemeColor =
+  | 'crimson'
+  | 'nokia_green'
+  | 'amber'
+  | 'cyan'
+  | 'lavender'
+  | 'paper'
+  | 'custom';
+
+export interface RetroPhoneStyleSettings {
+  themeColor: RetroPhoneThemeColor;
+  customBgColor: string;
+  skyArt: 'moon_clouds' | 'sun_clouds' | 'stars' | 'none';
+  revealMode: 'word' | 'line';
+  clockMode: 'live' | 'track';
+  showArtwork: boolean;
+  artworkStyle: 'card' | 'dithered' | 'circle';
+  lcdGrid: boolean;
+  lcdGridIntensity: number; // 0..100
+  frameSize: 'compact' | 'standard' | 'wide';
+  footerLabel: string;
+  showSoftKeys: boolean;
+}
+
+export const DEFAULT_RETRO_PHONE_SETTINGS: RetroPhoneStyleSettings = {
+  themeColor: 'crimson',
+  customBgColor: '#d60909',
+  skyArt: 'moon_clouds',
+  revealMode: 'word',
+  clockMode: 'live',
+  showArtwork: true,
+  artworkStyle: 'card',
+  lcdGrid: true,
+  lcdGridIntensity: 35,
+  frameSize: 'standard',
+  footerLabel: '',
+  showSoftKeys: true,
+};
+
 export interface LyricsSettings {
   version: number;
   style: LyricsStyle;
@@ -217,6 +257,7 @@ export interface LyricsSettings {
   disc: DiscStyleSettings;
   windows98: Windows98StyleSettings;
   player: PlayerStyleSettings;
+  retroPhone: RetroPhoneStyleSettings;
   offsets: Record<string, number>; // trackId -> offset seconds (-3.0 to +3.0)
 }
 
@@ -259,6 +300,7 @@ export const DEFAULT_LYRICS_SETTINGS: LyricsSettings = {
   disc: { ...DEFAULT_DISC_SETTINGS, tuning: { ...DEFAULT_DISC_TUNING } },
   windows98: { ...DEFAULT_WINDOWS98_SETTINGS },
   player: { ...DEFAULT_PLAYER_SETTINGS },
+  retroPhone: { ...DEFAULT_RETRO_PHONE_SETTINGS },
   offsets: {},
 };
 
@@ -288,6 +330,7 @@ export function loadLyricsSettings(): LyricsSettings {
       'disc',
       'windows98',
       'player',
+      'retro_phone',
       'fisheye',
       'codestyle',
       'branches',
@@ -420,6 +463,10 @@ export function loadLyricsSettings(): LyricsSettings {
       player: {
         ...DEFAULT_PLAYER_SETTINGS,
         ...(parsed.player && typeof parsed.player === 'object' ? parsed.player : {}),
+      },
+      retroPhone: {
+        ...DEFAULT_RETRO_PHONE_SETTINGS,
+        ...(parsed.retroPhone && typeof parsed.retroPhone === 'object' ? parsed.retroPhone : {}),
       },
       offsets: { ...parsed.offsets },
     };

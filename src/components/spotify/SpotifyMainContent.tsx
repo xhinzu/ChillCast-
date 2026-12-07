@@ -669,10 +669,11 @@ export default function SpotifyMainContent({
               <div className="relative">
                 <input
                   type="text"
+                  dir="ltr"
                   placeholder="Search song title, artist, or beats to add..."
                   value={inlineSearchQuery}
                   onChange={(e) => setInlineSearchQuery(e.target.value)}
-                  className="w-full bg-[#242424] text-white text-xs px-4 py-2.5 rounded-lg border border-[#333333] focus:border-[#1d90f5] outline-none transition-colors"
+                  className="w-full bg-[#242424] text-white text-base sm:text-xs select-text px-4 py-2.5 rounded-lg border border-[#333333] focus:border-[#1d90f5] outline-none transition-colors"
                 />
                 {inlineSearchQuery && (
                   <button

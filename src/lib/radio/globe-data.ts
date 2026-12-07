@@ -357,3 +357,4 @@ export function clearPlacesStorage(): void {
     localStorage.removeItem(FAVORITE_PLACES_KEY);
   } catch {}
 }
+
