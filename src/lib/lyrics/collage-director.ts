@@ -1,6 +1,31 @@
 import type { SyncedLyricLine } from './providers/types';
 import type { CollageSceneCategory, CollageStyleSettings } from './settings';
-import { contrastRatio } from './fisheye-sphere';
+function hexToRgbLocal(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return [236, 238, 240];
+  return [
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+  ];
+}
+
+function relativeLuminanceLocal(hex: string): number {
+  const [r8, g8, b8] = hexToRgbLocal(hex);
+  const toLin = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLin(r8) + 0.7152 * toLin(g8) + 0.0722 * toLin(b8);
+}
+
+function contrastRatio(hexA: string, hexB: string): number {
+  const l1 = relativeLuminanceLocal(hexA);
+  const l2 = relativeLuminanceLocal(hexB);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
 import type { FlashBudget } from './visuals/effects/FlashBudget';
 
 export type CollageTransitionType =

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { SyncedLyricLine } from '@/lib/lyrics/providers/types';
 import {
   DEFAULT_RETRO_PHONE_SETTINGS,
@@ -8,6 +8,7 @@ import {
   type RetroPhoneThemeColor,
 } from '@/lib/lyrics/settings';
 import { usePlayback } from '@/context/PlaybackContext';
+import { useBeatEnergy } from '@/hooks/useBeatEnergy';
 
 export const RETRO_PHONE_COLORS: Record<
   Exclude<RetroPhoneThemeColor, 'custom'>,
@@ -70,11 +71,68 @@ export default function RetroPhoneStage({
   isInstrumental = false,
 }: RetroPhoneStageProps) {
   const { currentTime } = usePlayback();
+  const beatEnergy = useBeatEnergy();
+  const beatEnergyRef = useRef(0);
+  useEffect(() => {
+    beatEnergyRef.current = beatEnergy;
+  }, [beatEnergy]);
+
+  const bezelRef = useRef<HTMLDivElement | null>(null);
   const [revealedWordCount, setRevealedWordCount] = useState<number>(999);
   const [liveClock, setLiveClock] = useState<string>(() => formatLiveClock(new Date()));
   const [clearedLines, setClearedLines] = useState(false);
 
   const rp = { ...DEFAULT_RETRO_PHONE_SETTINGS, ...retroPhoneSettings };
+
+  // Smooth zero-rerender Screen Shake + Wave motion on the phone bezel
+  useEffect(() => {
+    let raf = 0;
+    const reduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const animate = (now: number) => {
+      const el = bezelRef.current;
+      if (el) {
+        if (reduced || (typeof document !== 'undefined' && document.hidden)) {
+          el.style.transform = '';
+        } else {
+          const t = now / 1000;
+          let tx = 0;
+          let ty = 0;
+          let rot = 0;
+
+          if (rp.waveEnabled && (rp.waveIntensity ?? 40) > 0) {
+            const wAmp = ((rp.waveIntensity ?? 40) / 100) * 8;
+            const wSpd = ((rp.waveSpeed ?? 100) / 100) * 1.8;
+            ty += Math.sin(t * wSpd) * wAmp;
+            tx += Math.cos(t * wSpd * 0.7) * (wAmp * 0.45);
+            rot += Math.sin(t * wSpd * 0.85) * ((rp.waveIntensity ?? 40) / 100) * 1.8;
+          }
+
+          if (rp.shakeEnabled && (rp.shakeIntensity ?? 35) > 0) {
+            const baseAmp = ((rp.shakeIntensity ?? 35) / 100) * 6;
+            const beatMul = rp.shakeBeatSync
+              ? 0.45 + Math.max(0, beatEnergyRef.current - 0.35) * 2.2
+              : 1.0;
+            const amp = baseAmp * beatMul;
+            tx += (Math.sin(t * 47.3) * 0.6 + Math.cos(t * 73.1) * 0.4) * amp;
+            ty += (Math.cos(t * 53.7) * 0.6 + Math.sin(t * 61.9) * 0.4) * amp;
+            rot += Math.sin(t * 41.2) * (amp * 0.28);
+          }
+
+          el.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg)`;
+        }
+      }
+      raf = requestAnimationFrame(animate);
+    };
+
+    raf = requestAnimationFrame(animate);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (bezelRef.current) bezelRef.current.style.transform = '';
+    };
+  }, [rp.waveEnabled, rp.waveIntensity, rp.waveSpeed, rp.shakeEnabled, rp.shakeIntensity, rp.shakeBeatSync]);
 
   const currentLine = activeLineIndex >= 0 ? lines[activeLineIndex] : undefined;
   const nextLine = activeLineIndex >= 0 ? lines[activeLineIndex + 1] : undefined;
@@ -162,12 +220,22 @@ export default function RetroPhoneStage({
     <div className="w-full flex items-center justify-center py-4 px-2 select-none">
       {/* Outer Phone Bezel */}
       <div
-        className={`relative w-full ${frameMaxWidth} aspect-square rounded-[46px] bg-[#060608] p-3.5 sm:p-5 border border-white/10`}
+        ref={bezelRef}
+        className={`relative w-full ${frameMaxWidth} aspect-square rounded-[46px] bg-[#060608] p-3.5 sm:p-5 border border-white/10 will-change-transform`}
         style={{
           boxShadow: `0 24px 70px rgba(0,0,0,0.85), 0 0 48px ${lcdGlow}`,
           fontFamily: 'var(--font-silkscreen), var(--font-geist-mono), monospace',
+          ['--rp-wave-px' as string]: `${Math.round(((rp.waveIntensity ?? 40) / 100) * 9)}px`,
         }}
       >
+        {rp.waveEnabled && (rp.waveIntensity ?? 40) > 0 && (
+          <style>{`
+            @keyframes rpWordWave {
+              0%, 100% { transform: translateY(0px); }
+              50% { transform: translateY(calc(var(--rp-wave-px, 4px) * -1)); }
+            }
+          `}</style>
+        )}
         {/* Inner Monochrome LCD Screen */}
         <div
           className="relative w-full h-full rounded-[32px] overflow-hidden flex flex-col justify-between px-4 sm:px-5 py-3.5 sm:py-4"
@@ -279,7 +347,18 @@ export default function RetroPhoneStage({
                 style={{ fontSize: `${1.45 * scale}rem` }}
               >
                 {visibleWords.map((word, idx) => (
-                  <span key={`${activeLineIndex}-${idx}`} className="inline-block mr-[0.38em]">
+                  <span
+                    key={`${activeLineIndex}-${idx}`}
+                    className="inline-block mr-[0.38em]"
+                    style={
+                      rp.waveEnabled && (rp.waveIntensity ?? 40) > 0
+                        ? {
+                            animation: `rpWordWave ${(1.8 * 100) / Math.max(50, rp.waveSpeed ?? 100)}s ease-in-out infinite`,
+                            animationDelay: `${idx * -0.15}s`,
+                          }
+                        : undefined
+                    }
+                  >
                     {word}
                   </span>
                 ))}

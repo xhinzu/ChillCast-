@@ -10,7 +10,7 @@ export type LyricsStyle =
   | 'windows98'
   | 'player'
   | 'retro_phone'
-  | 'fisheye'
+  | 'dooreye'
   | 'collage'
   | 'codestyle'
   | 'branches'
@@ -202,6 +202,12 @@ export interface RetroPhoneStyleSettings {
   frameSize: 'compact' | 'standard' | 'wide';
   footerLabel: string;
   showSoftKeys: boolean;
+  shakeEnabled: boolean;
+  shakeIntensity: number; // 0..100
+  shakeBeatSync: boolean;
+  waveEnabled: boolean;
+  waveIntensity: number; // 0..100
+  waveSpeed: number; // 50..200 (%)
 }
 
 export const DEFAULT_RETRO_PHONE_SETTINGS: RetroPhoneStyleSettings = {
@@ -217,6 +223,12 @@ export const DEFAULT_RETRO_PHONE_SETTINGS: RetroPhoneStyleSettings = {
   frameSize: 'standard',
   footerLabel: '',
   showSoftKeys: true,
+  shakeEnabled: true,
+  shakeIntensity: 35,
+  shakeBeatSync: true,
+  waveEnabled: true,
+  waveIntensity: 40,
+  waveSpeed: 100,
 };
 
 export interface FisheyeTuningSettings {
@@ -281,6 +293,38 @@ export const DEFAULT_FISHEYE_SETTINGS: FisheyeStyleSettings = {
   wordBuildIn: 'dim_to_dark',
   filmGrain: false,
   tuning: { ...DEFAULT_FISHEYE_TUNING },
+};
+
+export interface DooreyeStyleSettings {
+  fovDeg: number; // 100 to 175 (default 145)
+  ringSpacingDeg: number; // 45 to 90 (default 62)
+  showCopies: boolean;
+  cameraSway: number; // 0 to 2 (default 1)
+  spinTransition: boolean;
+  vignetteStrength: number; // 0 to 100 (default 85)
+  colorMode: 'vivid' | 'cover' | 'single' | 'monochrome';
+  singleColor: string;
+  textColorMode: 'auto' | 'black' | 'white';
+  letterCase: 'lowercase' | 'as_written';
+  alignment: 'left' | 'center';
+  maxLines: number; // 1 to 4 (default 4)
+  filmGrain: boolean;
+}
+
+export const DEFAULT_DOOREYE_SETTINGS: DooreyeStyleSettings = {
+  fovDeg: 145,
+  ringSpacingDeg: 62,
+  showCopies: true,
+  cameraSway: 1.0,
+  spinTransition: true,
+  vignetteStrength: 85,
+  colorMode: 'vivid',
+  singleColor: '#eceef0',
+  textColorMode: 'auto',
+  letterCase: 'lowercase',
+  alignment: 'left',
+  maxLines: 4,
+  filmGrain: false,
 };
 
 export type CollageSceneCategory =
@@ -373,6 +417,7 @@ export interface LyricsSettings {
   player: PlayerStyleSettings;
   retroPhone: RetroPhoneStyleSettings;
   fisheye: FisheyeStyleSettings;
+  dooreye: DooreyeStyleSettings;
   collage: CollageStyleSettings;
   offsets: Record<string, number>; // trackId -> offset seconds (-3.0 to +3.0)
 }
@@ -418,6 +463,7 @@ export const DEFAULT_LYRICS_SETTINGS: LyricsSettings = {
   player: { ...DEFAULT_PLAYER_SETTINGS },
   retroPhone: { ...DEFAULT_RETRO_PHONE_SETTINGS },
   fisheye: { ...DEFAULT_FISHEYE_SETTINGS, tuning: { ...DEFAULT_FISHEYE_TUNING } },
+  dooreye: { ...DEFAULT_DOOREYE_SETTINGS },
   collage: { ...DEFAULT_COLLAGE_SETTINGS, enabledCategories: { ...DEFAULT_COLLAGE_SETTINGS.enabledCategories } },
   offsets: {},
 };
@@ -541,8 +587,8 @@ export function loadLyricsSettings(): LyricsSettings {
 
     // Migration: fisheye_visual -> fisheye, codestyle_visual -> codestyle
     let style: LyricsStyle = parsed.style;
-    if ((style as string) === 'fisheye_visual') {
-      style = 'fisheye';
+    if ((style as string) === 'fisheye_visual' || (style as string) === 'fisheye') {
+      style = 'classic';
     } else if ((style as string) === 'codestyle_visual') {
       style = 'codestyle';
     }
@@ -557,7 +603,7 @@ export function loadLyricsSettings(): LyricsSettings {
       'windows98',
       'player',
       'retro_phone',
-      'fisheye',
+      'dooreye',
       'collage',
       'codestyle',
       'branches',
@@ -696,6 +742,10 @@ export function loadLyricsSettings(): LyricsSettings {
         ...(parsed.retroPhone && typeof parsed.retroPhone === 'object' ? parsed.retroPhone : {}),
       },
       fisheye: migrateFisheyeSettings(parsed.fisheye, parsed),
+      dooreye: {
+        ...DEFAULT_DOOREYE_SETTINGS,
+        ...(parsed.dooreye && typeof parsed.dooreye === 'object' ? parsed.dooreye : {}),
+      },
       collage: {
         ...DEFAULT_COLLAGE_SETTINGS,
         ...(parsed.collage && typeof parsed.collage === 'object' ? parsed.collage : {}),

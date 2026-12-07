@@ -4,30 +4,27 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import type { SyncedLyricLine } from '@/lib/lyrics/providers/types';
 import {
-  buildFisheyeGroups,
-  findActiveFisheyeGroup,
-  getGroupBackgroundColor,
-  getReadableTextColor,
-  layoutTextBlock,
-} from '@/lib/lyrics/fisheye-sphere';
+  buildDooreyeGroups,
+  findActiveDooreyeGroup,
+  getDooreyeBgColor,
+  getDooreyeTextColor,
+  layoutDooreyeBlock,
+} from '@/lib/lyrics/dooreye-engine';
 import {
-  DEFAULT_FISHEYE_SETTINGS,
-  type FisheyeStyleSettings,
+  DEFAULT_DOOREYE_SETTINGS,
+  type DooreyeStyleSettings,
   type LyricsFont,
   type LyricsQuality,
 } from '@/lib/lyrics/settings';
-import FisheyeCssFallback from './FisheyeCssFallback';
+import DooreyeCssFallback from './DooreyeCssFallback';
 
-const FisheyeWebGLCanvas = dynamic(() => import('./FisheyeWebGLCanvas'), {
-  ssr: false,
-});
+const DooreyeWebGLCanvas = dynamic(() => import('./DooreyeWebGLCanvas'), { ssr: false });
 
-interface FisheyeStageProps {
+interface DooreyeStageProps {
   lines: SyncedLyricLine[];
   activeLineIndex: number;
-  activeWordIndex: number;
   effectiveTimeRef?: React.MutableRefObject<number>;
-  fisheyeSettings?: FisheyeStyleSettings;
+  dooreyeSettings?: DooreyeStyleSettings;
   quality?: LyricsQuality;
   font?: LyricsFont;
   textSize?: number;
@@ -54,11 +51,11 @@ function resolveFontFamily(font?: LyricsFont): string {
   return map[font] || '"Montserrat", sans-serif';
 }
 
-export default function FisheyeStage({
+export default function DooreyeStage({
   lines,
   activeLineIndex,
   effectiveTimeRef,
-  fisheyeSettings = DEFAULT_FISHEYE_SETTINGS,
+  dooreyeSettings = DEFAULT_DOOREYE_SETTINGS,
   quality = 'auto',
   font = 'inter',
   textSize = 100,
@@ -67,31 +64,26 @@ export default function FisheyeStage({
   chromaVividness = 80,
   trackId,
   palette,
-}: FisheyeStageProps) {
+}: DooreyeStageProps) {
   const localTimeRef = useRef(0);
   const timeRef = effectiveTimeRef || localTimeRef;
 
   const [webglFailed, setWebglFailed] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [activeGroupIdx, setActiveGroupIdx] = useState<number>(-1);
-  const [isInstrumentalGap, setIsInstrumentalGap] = useState<boolean>(false);
+  const [isInstrumentalGap, setIsInstrumentalGap] = useState(false);
   const [spinState, setSpinState] = useState<{ active: boolean; progress: number }>({
     active: false,
     progress: 0,
   });
 
-  const fs = {
-    ...DEFAULT_FISHEYE_SETTINGS,
-    ...fisheyeSettings,
-    tuning: { ...DEFAULT_FISHEYE_SETTINGS.tuning, ...(fisheyeSettings?.tuning || {}) },
-  };
+  const ds = { ...DEFAULT_DOOREYE_SETTINGS, ...dooreyeSettings };
 
-  // Load open-licensed Montserrat font ONLY when Fisheye style is mounted
   useEffect(() => {
     if (typeof document === 'undefined') return;
-    if (!document.getElementById('myujiku-fisheye-montserrat')) {
+    if (!document.getElementById('myujiku-dooreye-montserrat')) {
       const link = document.createElement('link');
-      link.id = 'myujiku-fisheye-montserrat';
+      link.id = 'myujiku-dooreye-montserrat';
       link.rel = 'stylesheet';
       link.href =
         'https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,600;0,700;0,800;1,500;1,600&display=swap';
@@ -108,28 +100,23 @@ export default function FisheyeStage({
     return () => mq.removeEventListener?.('change', update);
   }, []);
 
-  const groups = useMemo(() => buildFisheyeGroups(lines), [lines]);
+  const groups = useMemo(() => buildDooreyeGroups(lines), [lines]);
 
-  // Sync local time fallback if effectiveTimeRef wasn't passed
   useEffect(() => {
     if (!effectiveTimeRef && activeLineIndex >= 0 && lines[activeLineIndex]) {
       localTimeRef.current = lines[activeLineIndex].start + 0.05;
     }
   }, [activeLineIndex, lines, effectiveTimeRef]);
 
-  // Track active group & spin transition at 60fps without rebuilding layout every frame
   useEffect(() => {
     let raf = 0;
-    const spinSec = Math.max(0.12, (fs.tuning.spinDurationMs ?? 300) / 1000);
     let lastGIdx = -999;
     let lastGap = false;
     let lastSpinActive = false;
 
     const tick = () => {
       const t = timeRef.current;
-      const found = findActiveFisheyeGroup(groups, t, spinSec);
-
-      // Swap group/color at the spin peak (0.5) when spinning
+      const found = findActiveDooreyeGroup(groups, t, 0.28);
       const nextIdx = found.group ? found.group.groupIndex : -1;
       if (nextIdx !== lastGIdx) {
         lastGIdx = nextIdx;
@@ -147,7 +134,7 @@ export default function FisheyeStage({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [groups, timeRef, fs.tuning.spinDurationMs]);
+  }, [groups, timeRef]);
 
   const activeGroup = useMemo(
     () => (activeGroupIdx >= 0 ? groups[activeGroupIdx] || null : null),
@@ -156,54 +143,43 @@ export default function FisheyeStage({
 
   const layout = useMemo(
     () =>
-      layoutTextBlock(activeGroup?.words || [], {
-        maxLines: fs.maxLines,
-        hyphenate: fs.hyphenate,
-        letterCase: fs.letterCase,
-        alignment: fs.alignment,
+      layoutDooreyeBlock(activeGroup?.words || [], {
+        maxLines: ds.maxLines,
+        letterCase: ds.letterCase,
+        alignment: ds.alignment,
       }),
-    [activeGroup, fs.maxLines, fs.hyphenate, fs.letterCase, fs.alignment]
+    [activeGroup, ds.maxLines, ds.letterCase, ds.alignment]
   );
 
-  const colorIndex = isInstrumentalGap ? Math.max(0, activeGroupIdx) + 1 : Math.max(0, activeGroupIdx);
+  const colorIdx = isInstrumentalGap ? Math.max(0, activeGroupIdx) + 1 : Math.max(0, activeGroupIdx);
   const bgHex = useMemo(
     () =>
-      getGroupBackgroundColor(colorIndex, fs.colorMode, trackId, {
-        singleColor: fs.singleColor,
+      getDooreyeBgColor(colorIdx, ds.colorMode, trackId, {
+        singleColor: ds.singleColor,
         coverPalette: palette,
       }),
-    [colorIndex, fs.colorMode, trackId, fs.singleColor, palette]
+    [colorIdx, ds.colorMode, trackId, ds.singleColor, palette]
   );
 
-  const textHex = useMemo(() => getReadableTextColor(bgHex, fs.textColorMode), [bgHex, fs.textColorMode]);
+  const textHex = useMemo(() => getDooreyeTextColor(bgHex, ds.textColorMode), [bgHex, ds.textColorMode]);
   const fontFamily = useMemo(() => resolveFontFamily(font), [font]);
   const useCssFallback = quality === 'low' || webglFailed;
 
-  const handleFps = useMemo(
-    () => (fps: number) => {
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('myujiku_fisheye_fps', { detail: fps }));
-      }
-    },
-    []
-  );
-
   return (
     <div className="relative flex-1 self-stretch w-full h-full min-h-[340px] overflow-hidden select-none">
-      {/* Screen-reader live region */}
       <div className="sr-only" aria-live="polite">
         {activeGroup?.rawText || ''}
       </div>
 
       {useCssFallback ? (
-        <FisheyeCssFallback
+        <DooreyeCssFallback
           layout={layout}
           bgHex={bgHex}
           textHex={textHex}
           currentTimeRef={timeRef}
           fontFamily={fontFamily}
           textSizePct={textSize}
-          settings={fs}
+          settings={ds}
           cameraMovementEnabled={cameraMovementEnabled}
           reducedMotion={reducedMotion}
           chromaEnabled={chromaEnabled}
@@ -212,7 +188,7 @@ export default function FisheyeStage({
           spinState={spinState}
         />
       ) : (
-        <FisheyeWebGLCanvas
+        <DooreyeWebGLCanvas
           layout={layout}
           bgHex={bgHex}
           textHex={textHex}
@@ -220,7 +196,7 @@ export default function FisheyeStage({
           currentTimeRef={timeRef}
           fontFamily={fontFamily}
           textSizePct={textSize}
-          settings={fs}
+          settings={ds}
           quality={quality}
           cameraMovementEnabled={cameraMovementEnabled}
           reducedMotion={reducedMotion}
@@ -229,9 +205,9 @@ export default function FisheyeStage({
           trackId={trackId}
           spinState={spinState}
           onWebglFailed={() => setWebglFailed(true)}
-          onFpsUpdate={handleFps}
         />
       )}
     </div>
   );
 }
+

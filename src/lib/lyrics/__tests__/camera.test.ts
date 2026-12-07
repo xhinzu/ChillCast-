@@ -53,10 +53,10 @@ function assert(desc: string, condition: boolean) {
   }
 }
 
-// Test 1: Migration from fisheye_visual to fisheye
+// Test 1: Fallback from removed fisheye_visual / fisheye to classic
 storage.set(LYRICS_SETTINGS_KEY, JSON.stringify({ style: 'fisheye_visual', version: 1 }));
 let loaded = loadLyricsSettings();
-assert('Migrates fisheye_visual to fisheye', loaded.style === 'fisheye');
+assert('Migrates removed fisheye_visual to classic', loaded.style === 'classic');
 
 // Test 2: Migration from codestyle_visual to codestyle
 storage.set(LYRICS_SETTINGS_KEY, JSON.stringify({ style: 'codestyle_visual', version: 1 }));

@@ -2,23 +2,23 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  computeWordVisualState,
-  evaluateSpinTimeline,
-  evaluateSway,
+  computeDooreyeWordState,
+  evaluateDooreyeSpin,
+  evaluateDooreyeSway,
   lerpHex,
-  type TextBlockLayout,
-} from '@/lib/lyrics/fisheye-sphere';
-import type { FisheyeStyleSettings } from '@/lib/lyrics/settings';
+  type DooreyeBlockLayout,
+} from '@/lib/lyrics/dooreye-engine';
+import type { DooreyeStyleSettings } from '@/lib/lyrics/settings';
 import { getWordChromaInfo } from '@/lib/lyrics/chroma';
 
-interface FisheyeCssFallbackProps {
-  layout: TextBlockLayout;
+interface DooreyeCssFallbackProps {
+  layout: DooreyeBlockLayout;
   bgHex: string;
   textHex: string;
   currentTimeRef: React.MutableRefObject<number>;
   fontFamily: string;
   textSizePct: number;
-  settings: FisheyeStyleSettings;
+  settings: DooreyeStyleSettings;
   cameraMovementEnabled: boolean;
   reducedMotion: boolean;
   chromaEnabled: boolean;
@@ -28,17 +28,17 @@ interface FisheyeCssFallbackProps {
 }
 
 const RING_COPIES = [
-  { yaw: -78, pitch: 0 },
-  { yaw: 78, pitch: 0 },
-  { yaw: 0, pitch: 48 },
-  { yaw: 0, pitch: -48 },
-  { yaw: -52, pitch: 38 },
-  { yaw: 52, pitch: 38 },
-  { yaw: -52, pitch: -38 },
-  { yaw: 52, pitch: -38 },
+  { yaw: -62, pitch: 0 },
+  { yaw: 62, pitch: 0 },
+  { yaw: 0, pitch: 44 },
+  { yaw: 0, pitch: -44 },
+  { yaw: -48, pitch: 38 },
+  { yaw: 48, pitch: 38 },
+  { yaw: -48, pitch: -38 },
+  { yaw: 48, pitch: -38 },
 ];
 
-export default function FisheyeCssFallback({
+export default function DooreyeCssFallback({
   layout,
   bgHex,
   textHex,
@@ -52,7 +52,7 @@ export default function FisheyeCssFallback({
   chromaVividness,
   trackId,
   spinState,
-}: FisheyeCssFallbackProps) {
+}: DooreyeCssFallbackProps) {
   const [tickTime, setTickTime] = useState(0);
   const [sway, setSway] = useState({ yawDeg: 0, pitchDeg: 0, rollDeg: 0 });
 
@@ -62,7 +62,7 @@ export default function FisheyeCssFallback({
       if (typeof document === 'undefined' || !document.hidden) {
         setTickTime(currentTimeRef.current);
         if (cameraMovementEnabled && !reducedMotion && settings.cameraSway > 0) {
-          setSway(evaluateSway(now / 1000, settings.cameraSway));
+          setSway(evaluateDooreyeSway(now / 1000, settings.cameraSway));
         } else {
           setSway({ yawDeg: 0, pitchDeg: 0, rollDeg: 0 });
         }
@@ -73,12 +73,11 @@ export default function FisheyeCssFallback({
     return () => cancelAnimationFrame(raf);
   }, [currentTimeRef, cameraMovementEnabled, reducedMotion, settings.cameraSway]);
 
-  const buildSec = Math.max(0.08, (settings.tuning?.wordBuildMs ?? 350) / 1000);
   const scale = Math.max(0.7, Math.min(1.5, textSizePct / 100));
   const spin =
     cameraMovementEnabled && !reducedMotion && settings.spinTransition && spinState.active
-      ? evaluateSpinTimeline(spinState.progress, settings.tuning?.spinAngleDeg ?? 135)
-      : { yawDeg: 0, rollDeg: 0, blurAmount: 0, pastPeak: false };
+      ? evaluateDooreyeSpin(spinState.progress)
+      : { yawDeg: 0, rollDeg: 0, blurAmount: 0 };
 
   const renderBlock = (opacity = 1) => (
     <div
@@ -86,9 +85,9 @@ export default function FisheyeCssFallback({
       style={{ fontFamily, opacity }}
     >
       {layout.lines.map((line, li) => (
-        <div key={li} className="flex flex-wrap items-baseline gap-x-2 leading-[1.04]">
+        <div key={li} className="flex flex-wrap items-baseline gap-x-2 leading-[1.02]">
           {line.words.map((w, wi) => {
-            const vs = computeWordVisualState(w.start, tickTime, buildSec, settings.wordBuildIn);
+            const vs = computeDooreyeWordState(w.start, tickTime, 0.35);
             if (!vs.visible) return null;
             const target = chromaEnabled
               ? getWordChromaInfo(trackId, li, w.wordIndex, chromaVividness).hex
@@ -97,7 +96,7 @@ export default function FisheyeCssFallback({
               <span
                 key={`${li}-${wi}-${w.text}`}
                 style={{
-                  fontSize: `${2.3 * line.scale * scale}rem`,
+                  fontSize: `${2.7 * line.scale * scale}rem`,
                   fontWeight: w.weight,
                   fontStyle: w.italic ? 'italic' : 'normal',
                   color: lerpHex(bgHex, target, vs.contrast),
@@ -114,17 +113,16 @@ export default function FisheyeCssFallback({
     </div>
   );
 
-  const vigPct = (settings.vignetteStrength ?? 45) / 100;
+  const vigPct = (settings.vignetteStrength ?? 85) / 100;
 
   return (
     <div
       className="relative w-full h-full overflow-hidden flex items-center justify-center"
       style={{
         backgroundColor: bgHex,
-        perspective: `${Math.round(780 - (settings.fovDeg - 90) * 3.5)}px`,
+        perspective: `${Math.round(760 - (settings.fovDeg - 100) * 3)}px`,
       }}
     >
-      {/* 3D Sphere Copies + Central Block */}
       <div
         className="relative w-full h-full flex items-center justify-center"
         style={{
@@ -133,38 +131,29 @@ export default function FisheyeCssFallback({
           filter: spin.blurAmount > 0.05 ? `blur(${(spin.blurAmount * 3).toFixed(1)}px)` : undefined,
         }}
       >
-        {/* Central Block (slightly left of center) */}
-        <div
-          className="relative z-20 max-w-[42%]"
-          style={{
-            transform: layout.alignment === 'left' ? 'translateX(-12%) translateZ(0px)' : 'translateZ(0px)',
-          }}
-        >
-          {renderBlock(1)}
-        </div>
+        <div className="relative z-20 max-w-[44%]">{renderBlock(1)}</div>
 
-        {/* Surrounding Ring Copies */}
-        {settings.showSurroundingCopies &&
+        {settings.showCopies &&
           RING_COPIES.map((pos, idx) => (
             <div
               key={idx}
               aria-hidden="true"
-              className="absolute pointer-events-none max-w-[32%]"
+              className="absolute pointer-events-none max-w-[34%]"
               style={{
-                transform: `rotateY(${pos.yaw}deg) rotateX(${pos.pitch}deg) translateZ(-260px) scale(0.45)`,
-                opacity: 0.62,
+                transform: `rotateY(${pos.yaw}deg) rotateX(${pos.pitch}deg) translateZ(-220px) scale(0.48)`,
+                opacity: 0.72,
               }}
             >
-              {renderBlock(0.85)}
+              {renderBlock(0.9)}
             </div>
           ))}
       </div>
 
-      {/* Radial Vignette Overlay */}
+      {/* Strong Peephole Vignette */}
       <div
         className="pointer-events-none absolute inset-0 z-30"
         style={{
-          background: `radial-gradient(circle at 50% 50%, transparent 18%, rgba(0, 0, 0, ${(0.62 * vigPct).toFixed(2)}) 100%)`,
+          background: `radial-gradient(circle at 50% 50%, transparent 28%, rgba(0, 0, 0, ${(0.95 * vigPct).toFixed(2)}) 100%)`,
         }}
       />
     </div>
