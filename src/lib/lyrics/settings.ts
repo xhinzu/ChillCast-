@@ -11,6 +11,7 @@ export type LyricsStyle =
   | 'player'
   | 'retro_phone'
   | 'dooreye'
+  | 'dreamglow'
   | 'collage'
   | 'codestyle'
   | 'branches'
@@ -327,6 +328,35 @@ export const DEFAULT_DOOREYE_SETTINGS: DooreyeStyleSettings = {
   filmGrain: false,
 };
 
+export type DreamGlowMotif =
+  | 'auto'
+  | 'glow_text'
+  | 'cross_axis'
+  | 'orbit_ring'
+  | 'eye_lens'
+  | 'wave_ribbon'
+  | 'imessage_chat';
+
+export interface DreamGlowStyleSettings {
+  motifMode: DreamGlowMotif;
+  paletteTheme: 'y2k_dream' | 'midnight_neon' | 'pastel_pop' | 'cover';
+  glowIntensity: number; // 0..100
+  chromaticEcho: boolean;
+  showStars: boolean;
+  letterCase: 'lowercase' | 'as_written';
+  kineticMotion: boolean;
+}
+
+export const DEFAULT_DREAMGLOW_SETTINGS: DreamGlowStyleSettings = {
+  motifMode: 'auto',
+  paletteTheme: 'y2k_dream',
+  glowIntensity: 75,
+  chromaticEcho: true,
+  showStars: true,
+  letterCase: 'lowercase',
+  kineticMotion: true,
+};
+
 export type CollageSceneCategory =
   | 'kinetic'
   | 'retro'
@@ -418,6 +448,7 @@ export interface LyricsSettings {
   retroPhone: RetroPhoneStyleSettings;
   fisheye: FisheyeStyleSettings;
   dooreye: DooreyeStyleSettings;
+  dreamglow: DreamGlowStyleSettings;
   collage: CollageStyleSettings;
   offsets: Record<string, number>; // trackId -> offset seconds (-3.0 to +3.0)
 }
@@ -464,6 +495,7 @@ export const DEFAULT_LYRICS_SETTINGS: LyricsSettings = {
   retroPhone: { ...DEFAULT_RETRO_PHONE_SETTINGS },
   fisheye: { ...DEFAULT_FISHEYE_SETTINGS, tuning: { ...DEFAULT_FISHEYE_TUNING } },
   dooreye: { ...DEFAULT_DOOREYE_SETTINGS },
+  dreamglow: { ...DEFAULT_DREAMGLOW_SETTINGS },
   collage: { ...DEFAULT_COLLAGE_SETTINGS, enabledCategories: { ...DEFAULT_COLLAGE_SETTINGS.enabledCategories } },
   offsets: {},
 };
@@ -604,6 +636,7 @@ export function loadLyricsSettings(): LyricsSettings {
       'player',
       'retro_phone',
       'dooreye',
+      'dreamglow',
       'collage',
       'codestyle',
       'branches',
@@ -745,6 +778,10 @@ export function loadLyricsSettings(): LyricsSettings {
       dooreye: {
         ...DEFAULT_DOOREYE_SETTINGS,
         ...(parsed.dooreye && typeof parsed.dooreye === 'object' ? parsed.dooreye : {}),
+      },
+      dreamglow: {
+        ...DEFAULT_DREAMGLOW_SETTINGS,
+        ...(parsed.dreamglow && typeof parsed.dreamglow === 'object' ? parsed.dreamglow : {}),
       },
       collage: {
         ...DEFAULT_COLLAGE_SETTINGS,

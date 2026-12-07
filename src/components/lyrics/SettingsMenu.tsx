@@ -14,6 +14,8 @@ import {
   RetroPhoneStyleSettings,
   RetroPhoneThemeColor,
   DooreyeStyleSettings,
+  DreamGlowStyleSettings,
+  DreamGlowMotif,
   CollageStyleSettings,
   CollageSceneCategory,
   EdgeGlowMode,
@@ -27,6 +29,7 @@ import {
   DEFAULT_PLAYER_SETTINGS,
   DEFAULT_RETRO_PHONE_SETTINGS,
   DEFAULT_DOOREYE_SETTINGS,
+  DEFAULT_DREAMGLOW_SETTINGS,
   DEFAULT_COLLAGE_SETTINGS,
   DEFAULT_INTENSE_EFFECTS,
 } from '@/lib/lyrics/settings';
@@ -51,6 +54,7 @@ type MenuPage =
   | 'player'
   | 'retro_phone'
   | 'dooreye'
+  | 'dreamglow'
   | 'collage'
   | 'font'
   | 'edge-glow'
@@ -70,6 +74,7 @@ const STYLE_LABELS: { id: LyricsStyle; label: string; badge?: string }[] = [
   { id: 'player', label: 'Player', badge: 'Scenic' },
   { id: 'retro_phone', label: 'Retro Phone', badge: 'Pixel LCD' },
   { id: 'dooreye', label: 'Dooreye', badge: 'Peephole' },
+  { id: 'dreamglow', label: 'Dream Glow', badge: 'Y2K Neon' },
   { id: 'collage', label: 'Collage', badge: 'Scene cuts' },
   { id: 'codestyle', label: 'Codestyle', badge: 'Editor' },
   { id: 'branches', label: 'Branches', badge: 'Tree' },
@@ -554,6 +559,32 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
                       <p className="text-xs font-semibold text-white">Dooreye Settings</p>
                       <p className="text-[11px] text-zinc-400">
                         FOV {settings.dooreye?.fovDeg ?? 145} deg • {settings.dooreye?.colorMode || 'vivid'}
+                      </p>
+                    </div>
+                  </div>
+                  <svg className="w-4 h-4 text-zinc-500 group-hover:text-white transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+              )}
+
+              {/* Dream Glow Style Settings (visible only when Dream Glow style is active) */}
+              {settings.style === 'dreamglow' && (
+                <button
+                  type="button"
+                  onClick={() => setActivePage('dreamglow')}
+                  className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[#18181c] hover:bg-[#222228] border border-white/15 hover:border-white/30 transition-all cursor-pointer group text-left"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-fuchsia-500/20 border border-fuchsia-400/40 text-fuchsia-300 flex items-center justify-center shrink-0">
+                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-white">Dream Glow Settings</p>
+                      <p className="text-[11px] text-zinc-400 capitalize">
+                        {(settings.dreamglow?.motifMode || 'auto').replace('_', ' ')} • {(settings.dreamglow?.paletteTheme || 'y2k_dream').replace('_', ' ')}
                       </p>
                     </div>
                   </div>
@@ -2696,6 +2727,129 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
                         type="checkbox"
                         checked={Boolean(de[item.key])}
                         onChange={(e) => updateDe({ [item.key]: e.target.checked })}
+                        className="w-4 h-4 rounded bg-[#202020] border-zinc-600 cursor-pointer accent-white"
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* ============================================================== */}
+          {/* DREAM GLOW STYLE CUSTOMIZATION SUBMENU                         */}
+          {/* ============================================================== */}
+          {activePage === 'dreamglow' && (() => {
+            const dg = settings.dreamglow || DEFAULT_DREAMGLOW_SETTINGS;
+            const updateDg = (partial: Partial<DreamGlowStyleSettings>) =>
+              updateSettings({ dreamglow: { ...dg, ...partial } });
+
+            return (
+              <div className="space-y-3.5 animate-in fade-in duration-150">
+                {renderSubmenuHeader('Dream Glow Settings', () =>
+                  updateSettings({ dreamglow: { ...DEFAULT_DREAMGLOW_SETTINGS } })
+                )}
+
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Visual Motif
+                  </span>
+                  <select
+                    value={dg.motifMode || 'auto'}
+                    onChange={(e) => updateDg({ motifMode: e.target.value as DreamGlowMotif })}
+                    className="w-full px-2.5 py-1.5 rounded-xl bg-[#18181c] border border-[#26262e] text-xs text-white"
+                  >
+                    <option value="auto">Auto Cycle (All Scenes)</option>
+                    <option value="glow_text">Glowing Neon Text</option>
+                    <option value="cross_axis">Cross-Axis Hero + Vertical</option>
+                    <option value="orbit_ring">Orbiting Word Ring</option>
+                    <option value="eye_lens">Eye Lens Aperture</option>
+                    <option value="wave_ribbon">Wave Ribbon</option>
+                    <option value="imessage_chat">Chat Bubbles</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Gradient Palette
+                  </span>
+                  <div className="grid grid-cols-2 gap-1 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                    {([
+                      { id: 'y2k_dream', label: 'Y2K Dream' },
+                      { id: 'midnight_neon', label: 'Midnight Neon' },
+                      { id: 'pastel_pop', label: 'Pastel Pop' },
+                      { id: 'cover', label: 'Cover Art' },
+                    ] as const).map((pm) => (
+                      <button
+                        key={pm.id}
+                        type="button"
+                        onClick={() => updateDg({ paletteTheme: pm.id })}
+                        className={`py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                          (dg.paletteTheme || 'y2k_dream') === pm.id ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {pm.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-[#18181c] border border-[#26262e] space-y-2.5 text-xs">
+                  <div>
+                    <div className="flex justify-between mb-1">
+                      <span className="text-zinc-300">Neon Glow Intensity</span>
+                      <span className="font-mono text-zinc-200">{dg.glowIntensity ?? 75}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={dg.glowIntensity ?? 75}
+                      onChange={(e) => updateDg({ glowIntensity: parseInt(e.target.value, 10) })}
+                      className="w-full h-1 bg-[#252528] rounded-lg appearance-none cursor-pointer accent-white"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Letter Case
+                  </span>
+                  <div className="grid grid-cols-2 gap-1 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                    {([
+                      { id: 'lowercase', label: 'lowercase' },
+                      { id: 'as_written', label: 'As Written' },
+                    ] as const).map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => updateDg({ letterCase: c.id })}
+                        className={`py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                          (dg.letterCase || 'lowercase') === c.id ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {c.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  {([
+                    { key: 'chromaticEcho', label: 'Chromatic RGB Text Echo' },
+                    { key: 'showStars', label: 'Starry Background Specks' },
+                    { key: 'kineticMotion', label: 'Beat Pulse & Orbit Motion' },
+                  ] as const).map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex items-center justify-between p-2.5 rounded-xl bg-[#18181c] border border-[#26262e] text-xs cursor-pointer select-none"
+                    >
+                      <span className="text-white font-semibold">{item.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(dg[item.key])}
+                        onChange={(e) => updateDg({ [item.key]: e.target.checked })}
                         className="w-4 h-4 rounded bg-[#202020] border-zinc-600 cursor-pointer accent-white"
                       />
                     </label>

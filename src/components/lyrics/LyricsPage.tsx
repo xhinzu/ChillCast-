@@ -37,6 +37,7 @@ import Windows98Stage from './styles/Windows98Stage';
 import PlayerStage from './styles/PlayerStage';
 import RetroPhoneStage from './styles/RetroPhoneStage';
 import DooreyeStage from './styles/DooreyeStage';
+import DreamGlowStage from './styles/DreamGlowStage';
 import CollageStage from './styles/CollageStage';
 import ConstellationStage from './styles/ConstellationStage';
 import ShipStage from './styles/ShipStage';
@@ -1295,6 +1296,21 @@ export default function LyricsPage() {
             palette={palette}
           />
         );
+      case 'dreamglow':
+        return (
+          <DreamGlowStage
+            lines={displayLines}
+            activeLineIndex={lineIndex}
+            activeWordIndex={wordIndex}
+            effectiveTimeRef={effectiveTimeRef}
+            dreamglowSettings={settings.dreamglow}
+            font={settings.font}
+            textSize={settings.textSize}
+            trackTitle={cleanDisplayInfo?.cleanTitle || currentTrack?.title}
+            trackArtist={cleanDisplayInfo?.cleanArtist || currentTrack?.artist}
+            palette={palette}
+          />
+        );
       case 'collage':
         return (
           <CollageStage
@@ -1400,7 +1416,7 @@ export default function LyricsPage() {
 
       {/* Edge Glow Visualizer (Lumn-inspired light ring / Chroma running RGB) */}
       <EdgeGlow
-        enabled={settings.edgeGlowEnabled && settings.style !== 'collage' && settings.style !== 'dooreye'}
+        enabled={settings.edgeGlowEnabled && settings.style !== 'collage' && settings.style !== 'dooreye' && settings.style !== 'dreamglow'}
         mode={settings.edgeGlowMode}
         thickness={settings.edgeGlowThickness}
         glowSize={settings.edgeGlowSize}
@@ -1883,6 +1899,17 @@ export default function LyricsPage() {
             cameraMovementEnabled={settings.cameraMovementEnabled}
           />
         )}
+        {!currentTrack && settings.style === 'dreamglow' && (
+          <DreamGlowStage
+            lines={[]}
+            activeLineIndex={-1}
+            activeWordIndex={-1}
+            effectiveTimeRef={effectiveTimeRef}
+            dreamglowSettings={settings.dreamglow}
+            font={settings.font}
+            textSize={settings.textSize}
+          />
+        )}
         {!currentTrack && settings.style === 'collage' && (
           <CollageStage
             lines={[]}
@@ -1893,7 +1920,7 @@ export default function LyricsPage() {
             textSize={settings.textSize}
           />
         )}
-        {!currentTrack && settings.style !== 'disc' && settings.style !== 'windows98' && settings.style !== 'player' && settings.style !== 'retro_phone' && settings.style !== 'dooreye' && settings.style !== 'collage' && (
+        {!currentTrack && settings.style !== 'disc' && settings.style !== 'windows98' && settings.style !== 'player' && settings.style !== 'retro_phone' && settings.style !== 'dooreye' && settings.style !== 'dreamglow' && settings.style !== 'collage' && (
           <div className="p-8 text-center flex flex-col items-center justify-center gap-3">
             <div className="w-16 h-16 rounded-full bg-[#181818] border border-[#2a2a2a] flex items-center justify-center text-3xl">
               🎵
@@ -1985,7 +2012,7 @@ export default function LyricsPage() {
                 activeWordIndex={wordIndex}
                 visualTimeline={visualTimeline}
                 stageContainerRef={stageWrapperRef}
-                wordEffectsEnabled={settings.wordEffectsEnabled && settings.style !== 'collage' && settings.style !== 'dooreye'}
+                wordEffectsEnabled={settings.wordEffectsEnabled && settings.style !== 'collage' && settings.style !== 'dooreye' && settings.style !== 'dreamglow'}
                 effectFrequency={settings.effectFrequency}
                 effectStrength={settings.effectStrength}
                 screenShakeEnabled={settings.screenShakeEnabled}
