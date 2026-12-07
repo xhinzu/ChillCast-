@@ -80,17 +80,28 @@ vec3 rotateRay(vec3 r, float yaw, float pitch, float roll) {
 vec4 sampleSphere(vec2 p, float yaw, float pitch, float roll) {
   float r = length(p);
   float theta = r * (uFovRad * 0.5);
-  if (theta > PI * 0.98) {
-    return vec4(0.0);
-  }
   vec3 ray = r < 1e-5
     ? vec3(0.0, 0.0, 1.0)
     : vec3((p.x / r) * sin(theta), (p.y / r) * sin(theta), cos(theta));
 
   vec3 rot = rotateRay(ray, yaw, pitch, roll);
 
+  // Compute analytic derivatives in uniform control flow BEFORE any early return
+  float xzSq = max(1e-4, rot.x * rot.x + rot.z * rot.z);
+  vec3 dRotX = dFdx(rot);
+  vec3 dRotY = dFdy(rot);
+  float dLonDx = (rot.z * dRotX.x - rot.x * dRotX.z) / xzSq;
+  float dLonDy = (rot.z * dRotY.x - rot.x * dRotY.z) / xzSq;
+  float cosLat = max(0.12, sqrt(max(0.0, 1.0 - rot.y * rot.y)));
+  float dLatDx = dRotX.y / cosLat;
+  float dLatDy = dRotY.y / cosLat;
+
+  if (theta > PI * 0.96) {
+    return vec4(0.0);
+  }
+
   float lon = atan(rot.x, rot.z);
-  float lat = asin(clamp(rot.y, -1.0, 1.0));
+  float lat = asin(clamp(rot.y, -0.999, 0.999));
 
   float row = floor(lat / uLatStep + 0.5);
   float oddRow = mod(abs(row), 2.0);
@@ -109,30 +120,21 @@ vec4 sampleSphere(vec2 p, float yaw, float pitch, float roll) {
   float dLat = lat - row * uLatStep;
 
   float pad = 0.82;
-  vec2 cellUv = vec2(dLon / (uLonStep * pad) + 0.5, -dLat / (uLatStep * pad) + 0.5);
+  vec2 cellUv = vec2(dLon / (uLonStep * pad) + 0.5, -dLat / (uLonStep * pad * 0.6667) + 0.5);
 
-  // Analytic derivatives free of atan2 wrap discontinuities
-  float xzSq = max(1e-4, rot.x * rot.x + rot.z * rot.z);
-  vec3 dRotX = dFdx(rot);
-  vec3 dRotY = dFdy(rot);
-  float dLonDx = (rot.z * dRotX.x - rot.x * dRotX.z) / xzSq;
-  float dLonDy = (rot.z * dRotY.x - rot.x * dRotY.z) / xzSq;
-  float cosLat = max(0.08, sqrt(max(0.0, 1.0 - rot.y * rot.y)));
-  float dLatDx = dRotX.y / cosLat;
-  float dLatDy = dRotY.y / cosLat;
-
-  vec2 gradX = vec2(dLonDx / (uLonStep * pad), -dLatDx / (uLatStep * pad));
-  vec2 gradY = vec2(dLonDy / (uLonStep * pad), -dLatDy / (uLatStep * pad));
-
-  if (cellUv.x < 0.0 || cellUv.x > 1.0 || cellUv.y < 0.0 || cellUv.y > 1.0) {
+  if (cellUv.x <= 0.0 || cellUv.x >= 1.0 || cellUv.y <= 0.0 || cellUv.y >= 1.0) {
     return vec4(0.0);
   }
 
-  // Smooth edge feathering inside each cell
-  float edgeMask = smoothstep(0.0, 0.02, cellUv.x) * smoothstep(1.0, 0.98, cellUv.x)
-                 * smoothstep(0.0, 0.02, cellUv.y) * smoothstep(1.0, 0.98, cellUv.y);
+  vec2 gradX = clamp(vec2(dLonDx / (uLonStep * pad), -dLatDx / (uLonStep * pad * 0.6667)), vec2(-0.25), vec2(0.25));
+  vec2 gradY = clamp(vec2(dLonDy / (uLonStep * pad), -dLatDy / (uLonStep * pad * 0.6667)), vec2(-0.25), vec2(0.25));
+
+  float edgeMask = smoothstep(0.0, 0.025, cellUv.x) * smoothstep(1.0, 0.975, cellUv.x)
+                 * smoothstep(0.0, 0.025, cellUv.y) * smoothstep(1.0, 0.975, cellUv.y);
   vec4 tex = textureGrad(uTile, cellUv, gradX, gradY);
-  return vec4(tex.rgb, tex.a * edgeMask);
+  float a = tex.a * edgeMask;
+  vec3 rgb = tex.a > 0.005 ? tex.rgb / tex.a : tex.rgb;
+  return vec4(rgb, a);
 }
 
 void main() {
@@ -316,10 +318,13 @@ export default function FisheyeWebGLCanvas({
 
     const tex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    lastDrawKeyRef.current = '';
 
     const aniso =
       gl.getExtension('EXT_texture_filter_anisotropic') ||
@@ -425,8 +430,25 @@ export default function FisheyeWebGLCanvas({
       ctx.clearRect(0, 0, tileW, tileH);
 
       if (p.layout.lines.length > 0) {
-        const basePx = 112 * qMul * Math.max(0.7, Math.min(1.5, p.textSizePct / 100));
+        let basePx = 112 * qMul * Math.max(0.7, Math.min(1.5, p.textSizePct / 100));
         const lineHeightFactor = 1.08;
+
+        // Auto-fit horizontally so long phrases never clip off the tile
+        let maxLineW = 1;
+        for (const line of p.layout.lines) {
+          let lw = 0;
+          for (const w of line.words) {
+            const px = Math.round(basePx * w.scale);
+            ctx.font = `${w.italic ? 'italic ' : ''}${w.weight} ${px}px ${p.fontFamily}`;
+            lw += ctx.measureText(`${w.text} `).width;
+          }
+          if (lw > maxLineW) maxLineW = lw;
+        }
+        const maxAllowedW = p.layout.alignment === 'center' ? tileW * 0.78 : tileW * 0.64;
+        if (maxLineW > maxAllowedW) {
+          basePx *= maxAllowedW / maxLineW;
+        }
+
         const totalHeight = p.layout.lines.reduce((acc, l) => acc + basePx * l.scale * lineHeightFactor, 0);
 
         // Sit slightly left of center as in the reference
@@ -482,6 +504,7 @@ export default function FisheyeWebGLCanvas({
 
       const { gl, tex } = state;
       gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, tc);
       gl.generateMipmap(gl.TEXTURE_2D);
     };

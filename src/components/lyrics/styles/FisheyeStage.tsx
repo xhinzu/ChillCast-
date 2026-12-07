@@ -189,7 +189,7 @@ export default function FisheyeStage({
   );
 
   return (
-    <div className="relative w-full h-full min-h-[340px] overflow-hidden select-none">
+    <div className="relative flex-1 self-stretch w-full h-full min-h-[340px] overflow-hidden select-none">
       {/* Screen-reader live region */}
       <div className="sr-only" aria-live="polite">
         {activeGroup?.rawText || ''}

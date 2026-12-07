@@ -256,19 +256,29 @@ export function findActiveFisheyeGroup(
   for (let i = 0; i < groups.length; i++) {
     const g = groups[i];
     const next = groups[i + 1];
-    if (timeSec >= g.startTime && timeSec <= g.endTime) {
-      return { group: g, isInstrumentalGap: false, inSpinWindow: false, spinProgress: 0 };
-    }
-    if (timeSec > g.endTime && (!next || timeSec < next.startTime)) {
-      const gapSinceEnd = timeSec - g.endTime;
-      const inSpin = gapSinceEnd <= spinDurationSec;
-      const spinProgress = inSpin ? clamp(gapSinceEnd / Math.max(0.05, spinDurationSec), 0, 1) : 0;
-      const gapTotal = next ? next.startTime - g.endTime : 99;
+    const effectiveEnd = next ? Math.min(g.endTime + 2.5, next.startTime) : g.endTime + 1.5;
+
+    if (timeSec >= g.startTime && timeSec < effectiveEnd) {
+      const gapToNext = next ? next.startTime - timeSec : 99;
+      const inSpin = Boolean(next) && gapToNext <= spinDurationSec;
+      const spinProgress = inSpin
+        ? clamp((spinDurationSec - gapToNext) / Math.max(0.05, spinDurationSec), 0, 1)
+        : 0;
+      const displayGroup = inSpin && spinProgress >= 0.5 && next ? next : g;
       return {
-        group: inSpin ? g : null,
-        isInstrumentalGap: !inSpin && gapTotal > spinDurationSec + 0.6,
+        group: displayGroup,
+        isInstrumentalGap: false,
         inSpinWindow: inSpin,
         spinProgress,
+      };
+    }
+
+    if (timeSec >= effectiveEnd && (!next || timeSec < next.startTime)) {
+      return {
+        group: null,
+        isInstrumentalGap: true,
+        inSpinWindow: false,
+        spinProgress: 0,
       };
     }
   }
