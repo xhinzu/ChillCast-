@@ -194,3 +194,4 @@ export default function CollageScenesB(props: ScenePackProps) {
       return <TiledPatternScene {...props} />;
   }
 }
+

@@ -317,3 +317,4 @@ export default function CollageScenesA(props: ScenePackProps) {
       return <ConfettiFallScene {...props} />;
   }
 }
+

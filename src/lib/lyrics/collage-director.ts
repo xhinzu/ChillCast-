@@ -550,3 +550,4 @@ export function findActiveCollageCue(
 
   return { active, next: shouldPremount, progress };
 }
+

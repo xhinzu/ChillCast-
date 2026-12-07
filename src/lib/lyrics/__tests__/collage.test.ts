@@ -106,3 +106,4 @@ const guarded = ensureContrastStyle('#222222', '#111111');
 assert.ok(Boolean(guarded.textShadow), 'Adds shadow/outline when contrast < 3:1');
 
 console.log('✓ All Collage Scene Cuts unit tests passed!');
+

@@ -158,7 +158,7 @@ void main() {
     textSample = sampleSphere(p, uYaw, uPitch, uRoll);
   }
 
-  // Radial vignette
+  // Radial vignette (bright center, edges darkened)
   float dist = length(vUv * vec2(aspect * 0.72, 0.85));
   float vig = smoothstep(0.12, 1.12, dist) * uVignette;
   vec3 vigColor = mix(uBgColor, uBgColor * 0.38, vig);
@@ -464,6 +464,7 @@ export default function FisheyeWebGLCanvas({
             }
             const wordColor = lerpHex(p.bgHex, targetHex, vs.contrast);
             ctx.fillStyle = wordColor;
+            ctx.shadowBlur = 0;
             ctx.textBaseline = 'alphabetic';
 
             ctx.save();

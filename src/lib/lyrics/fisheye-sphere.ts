@@ -44,9 +44,9 @@ export interface WordVisualState {
 }
 
 export const VIVID_PALETTE = [
-  '#e9eaec', // light gray/white (always first)
-  '#f97316', // saturated orange
-  '#facc15', // saturated yellow
+  '#e9eaec', // light gray/white (always first, matches 00:01-00:02)
+  '#f97316', // saturated orange (matches 00:03-00:04)
+  '#facc15', // saturated yellow (matches 00:05-00:06)
   '#ef4444', // saturated red
   '#3b82f6', // saturated blue
   '#22c55e', // saturated green
