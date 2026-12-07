@@ -36,19 +36,17 @@ interface DooreyeStageProps {
 }
 
 function resolveFontFamily(font?: LyricsFont): string {
-  if (!font || font === 'inter') {
-    return '"Montserrat", var(--font-jost, sans-serif), var(--font-inter, sans-serif)';
-  }
+  // Canvas 2D ctx.font cannot parse CSS var(...) — always return concrete font names
   const map: Record<LyricsFont, string> = {
-    inter: '"Montserrat", var(--font-inter, sans-serif)',
-    nunito: 'var(--font-nunito, sans-serif)',
-    newsreader: 'var(--font-newsreader, serif)',
-    arimo: 'var(--font-arimo, sans-serif)',
-    nunito_sans: 'var(--font-nunito-sans, sans-serif)',
-    jost: 'var(--font-jost, sans-serif)',
-    playfair: 'var(--font-playfair, serif)',
+    inter: '"Montserrat", "Inter", "Segoe UI", Arial, sans-serif',
+    nunito: '"Nunito", "Montserrat", sans-serif',
+    newsreader: '"Newsreader", Georgia, serif',
+    arimo: '"Arimo", Arial, sans-serif',
+    nunito_sans: '"Nunito Sans", "Montserrat", sans-serif',
+    jost: '"Jost", "Montserrat", sans-serif',
+    playfair: '"Playfair Display", Georgia, serif',
   };
-  return map[font] || '"Montserrat", sans-serif';
+  return (font && map[font]) || '"Montserrat", "Segoe UI", Arial, sans-serif';
 }
 
 export default function DooreyeStage({

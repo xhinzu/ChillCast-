@@ -135,9 +135,8 @@ vec4 samplePeephole(vec2 p, float yaw, float pitch, float roll) {
 void main() {
   float aspect = uResolution.x / max(1.0, uResolution.y);
   vec2 p = vec2(vUv.x * aspect, vUv.y);
-  float minDim = min(aspect, 1.0);
-  p /= max(1.0, aspect * 0.85);
-  if (aspect < 1.0) p /= minDim;
+  // Keep vertical FOV consistent and aspect-correct on wide screens
+  p *= 1.0;
 
   vec4 textSample = vec4(0.0);
   if (uBlurAmount > 0.02) {
@@ -401,8 +400,8 @@ export default function DooreyeWebGLCanvas({
       ctx.clearRect(0, 0, tileW, tileH);
 
       if (p.layout.lines.length > 0) {
-        let basePx = 215 * qMul * Math.max(0.7, Math.min(1.5, p.textSizePct / 100));
-        const lineHeightFactor = 1.04;
+        let basePx = 220 * qMul * Math.max(0.7, Math.min(1.5, p.textSizePct / 100));
+        const lineHeightFactor = 1.05;
 
         let maxLineW = 1;
         for (const line of p.layout.lines) {
@@ -414,16 +413,28 @@ export default function DooreyeWebGLCanvas({
           }
           if (lw > maxLineW) maxLineW = lw;
         }
-        const maxAllowedW = tileW * 0.78;
+        const maxAllowedW = tileW * 0.76;
         if (maxLineW > maxAllowedW) basePx *= maxAllowedW / maxLineW;
 
         const totalHeight = p.layout.lines.reduce((acc, l) => acc + basePx * l.scale * lineHeightFactor, 0);
-        const maxAllowedH = tileH * 0.82;
+        const maxAllowedH = tileH * 0.80;
         if (totalHeight > maxAllowedH) basePx *= maxAllowedH / totalHeight;
+
+        // Recompute widest line after scaling so we can center the left-aligned block cleanly
+        let finalMaxW = 0;
+        for (const line of p.layout.lines) {
+          let lw = 0;
+          for (const w of line.words) {
+            const px = Math.round(basePx * w.scale);
+            ctx.font = `${w.italic ? 'italic ' : ''}${w.weight} ${px}px ${p.fontFamily}`;
+            lw += ctx.measureText(`${w.text} `).width;
+          }
+          if (lw > finalMaxW) finalMaxW = lw;
+        }
 
         const finalTotalH = p.layout.lines.reduce((acc, l) => acc + basePx * l.scale * lineHeightFactor, 0);
         let cursorY = tileH * 0.5 - finalTotalH * 0.5;
-        const leftAnchor = tileW * 0.14;
+        const leftAnchor = tileW * 0.5 - finalMaxW * 0.5;
 
         for (let li = 0; li < p.layout.lines.length; li++) {
           const line = p.layout.lines[li];
