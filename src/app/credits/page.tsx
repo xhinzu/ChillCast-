@@ -112,6 +112,9 @@ export default function CreditsPage() {
           <p>
             - Montserrat Font (Julieta Ulanovsky &amp; contributors) — SIL Open Font License 1.1, used for the Fisheye Text Sphere lyric style.
           </p>
+          <p>
+            - Collage Lyric Style Fonts (Archivo Black, Anton, Cormorant Garamond, Press Start 2P, Caveat, Space Mono, Unbounded) — SIL Open Font License 1.1 via Google Fonts.
+          </p>
           <p className="font-semibold text-zinc-400 pt-2">Notice of Attribution:</p>
           <p>
             - Microsoft Fluent Emoji is copyright (c) Microsoft Corporation and licensed under the MIT License.

@@ -11,6 +11,7 @@ export type LyricsStyle =
   | 'player'
   | 'retro_phone'
   | 'fisheye'
+  | 'collage'
   | 'codestyle'
   | 'branches'
   | 'web';
@@ -282,6 +283,55 @@ export const DEFAULT_FISHEYE_SETTINGS: FisheyeStyleSettings = {
   tuning: { ...DEFAULT_FISHEYE_TUNING },
 };
 
+export type CollageSceneCategory =
+  | 'kinetic'
+  | 'retro'
+  | 'nature'
+  | 'cosmic'
+  | 'editorial'
+  | 'pop';
+
+export interface CollageStyleSettings {
+  intensity: 'calm' | 'normal' | 'chaos';
+  paletteMode: 'vivid' | 'cover' | 'monochrome';
+  titleCard: boolean;
+  miniCaption: boolean;
+  beatSync: boolean;
+  glitchAmount: number; // 0 to 100
+  coverArtInScenes: boolean;
+  enabledCategories: Record<CollageSceneCategory, boolean>;
+  seed: number;
+  lockSeed: boolean;
+  maxWordsPerPhrase: 1 | 2 | 3;
+  fontSet: 'varied' | 'grotesk' | 'serif' | 'retro';
+  devPreviewTemplate: string | null;
+  cutIntensityScale: number; // 0.5 to 1.5
+}
+
+export const DEFAULT_COLLAGE_SETTINGS: CollageStyleSettings = {
+  intensity: 'normal',
+  paletteMode: 'vivid',
+  titleCard: true,
+  miniCaption: true,
+  beatSync: true,
+  glitchAmount: 55,
+  coverArtInScenes: true,
+  enabledCategories: {
+    kinetic: true,
+    retro: true,
+    nature: true,
+    cosmic: true,
+    editorial: true,
+    pop: true,
+  },
+  seed: 2026,
+  lockSeed: false,
+  maxWordsPerPhrase: 3,
+  fontSet: 'varied',
+  devPreviewTemplate: null,
+  cutIntensityScale: 1.0,
+};
+
 export interface LyricsSettings {
   version: number;
   style: LyricsStyle;
@@ -323,11 +373,12 @@ export interface LyricsSettings {
   player: PlayerStyleSettings;
   retroPhone: RetroPhoneStyleSettings;
   fisheye: FisheyeStyleSettings;
+  collage: CollageStyleSettings;
   offsets: Record<string, number>; // trackId -> offset seconds (-3.0 to +3.0)
 }
 
 export const DEFAULT_LYRICS_SETTINGS: LyricsSettings = {
-  version: 2,
+  version: 3,
   style: 'classic',
   font: 'inter',
   textSize: 100,
@@ -367,6 +418,7 @@ export const DEFAULT_LYRICS_SETTINGS: LyricsSettings = {
   player: { ...DEFAULT_PLAYER_SETTINGS },
   retroPhone: { ...DEFAULT_RETRO_PHONE_SETTINGS },
   fisheye: { ...DEFAULT_FISHEYE_SETTINGS, tuning: { ...DEFAULT_FISHEYE_TUNING } },
+  collage: { ...DEFAULT_COLLAGE_SETTINGS, enabledCategories: { ...DEFAULT_COLLAGE_SETTINGS.enabledCategories } },
   offsets: {},
 };
 
@@ -506,6 +558,7 @@ export function loadLyricsSettings(): LyricsSettings {
       'player',
       'retro_phone',
       'fisheye',
+      'collage',
       'codestyle',
       'branches',
       'web',
@@ -643,6 +696,16 @@ export function loadLyricsSettings(): LyricsSettings {
         ...(parsed.retroPhone && typeof parsed.retroPhone === 'object' ? parsed.retroPhone : {}),
       },
       fisheye: migrateFisheyeSettings(parsed.fisheye, parsed),
+      collage: {
+        ...DEFAULT_COLLAGE_SETTINGS,
+        ...(parsed.collage && typeof parsed.collage === 'object' ? parsed.collage : {}),
+        enabledCategories: {
+          ...DEFAULT_COLLAGE_SETTINGS.enabledCategories,
+          ...(parsed.collage?.enabledCategories && typeof parsed.collage.enabledCategories === 'object'
+            ? parsed.collage.enabledCategories
+            : {}),
+        },
+      },
       offsets: { ...parsed.offsets },
     };
   } catch {

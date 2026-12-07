@@ -15,6 +15,8 @@ import {
   RetroPhoneThemeColor,
   FisheyeStyleSettings,
   FisheyeTuningSettings,
+  CollageStyleSettings,
+  CollageSceneCategory,
   EdgeGlowMode,
   EdgeGlowColorSource,
   EdgeGlowStyleOption,
@@ -27,11 +29,13 @@ import {
   DEFAULT_RETRO_PHONE_SETTINGS,
   DEFAULT_FISHEYE_SETTINGS,
   DEFAULT_FISHEYE_TUNING,
+  DEFAULT_COLLAGE_SETTINGS,
   DEFAULT_INTENSE_EFFECTS,
 } from '@/lib/lyrics/settings';
 import { WINDOWS98_STICKERS } from './styles/Windows98Stage';
 import { PLAYER_BACKGROUNDS } from './styles/PlayerStage';
 import { RETRO_PHONE_COLORS } from './styles/RetroPhoneStage';
+import { COLLAGE_SCENE_CATALOG } from '@/lib/lyrics/collage-director';
 import { loadLyricTransform, saveLyricTransform } from '@/lib/lyrics/transform';
 import { Z_INDEX } from '@/constants/zIndex';
 
@@ -49,6 +53,7 @@ type MenuPage =
   | 'player'
   | 'retro_phone'
   | 'fisheye'
+  | 'collage'
   | 'font'
   | 'edge-glow'
   | 'colors'
@@ -67,6 +72,7 @@ const STYLE_LABELS: { id: LyricsStyle; label: string; badge?: string }[] = [
   { id: 'player', label: 'Player', badge: 'Scenic' },
   { id: 'retro_phone', label: 'Retro Phone', badge: 'Pixel LCD' },
   { id: 'fisheye', label: 'Fisheye', badge: 'Text sphere' },
+  { id: 'collage', label: 'Collage', badge: 'Scene cuts' },
   { id: 'codestyle', label: 'Codestyle', badge: 'Editor' },
   { id: 'branches', label: 'Branches', badge: 'Tree' },
   { id: 'web', label: 'Web', badge: 'Radial' },
@@ -99,14 +105,23 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const [fisheyeFps, setFisheyeFps] = useState<number>(60);
+  const [collageFps, setCollageFps] = useState<number>(60);
 
   useEffect(() => {
     const onFps = (e: Event) => {
       const val = (e as CustomEvent<number>).detail;
       if (typeof val === 'number') setFisheyeFps(val);
     };
+    const onCollageFps = (e: Event) => {
+      const val = (e as CustomEvent<number>).detail;
+      if (typeof val === 'number') setCollageFps(val);
+    };
     window.addEventListener('myujiku_fisheye_fps', onFps);
-    return () => window.removeEventListener('myujiku_fisheye_fps', onFps);
+    window.addEventListener('myujiku_collage_fps', onCollageFps);
+    return () => {
+      window.removeEventListener('myujiku_fisheye_fps', onFps);
+      window.removeEventListener('myujiku_collage_fps', onCollageFps);
+    };
   }, []);
 
   // Reset to main view whenever popover is closed
@@ -544,6 +559,37 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
                       </p>
                       <p className="text-[11px] text-zinc-400">
                         FOV {settings.fisheye?.fovDeg ?? 150} deg • {settings.fisheye?.colorMode || 'vivid'}
+                      </p>
+                    </div>
+                  </div>
+                  <svg className="w-4 h-4 text-zinc-500 group-hover:text-white transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+              )}
+
+              {/* Collage Style Settings (visible only when Collage style is active) */}
+              {settings.style === 'collage' && (
+                <button
+                  type="button"
+                  onClick={() => setActivePage('collage')}
+                  className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[#18181c] hover:bg-[#222228] border border-white/15 hover:border-white/30 transition-all cursor-pointer group text-left"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-pink-500/20 border border-pink-400/40 text-pink-300 flex items-center justify-center shrink-0">
+                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <rect x="3" y="3" width="8" height="8" />
+                        <rect x="13" y="3" width="8" height="8" />
+                        <rect x="3" y="13" width="8" height="8" />
+                        <rect x="13" y="13" width="8" height="8" />
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-white">
+                        Collage Settings
+                      </p>
+                      <p className="text-[11px] text-zinc-400 capitalize">
+                        {settings.collage?.intensity || 'normal'} • {settings.collage?.paletteMode || 'vivid'}
                       </p>
                     </div>
                   </div>
@@ -2713,6 +2759,243 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
                         />
                       </div>
                     ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* ============================================================== */}
+          {/* COLLAGE STYLE CUSTOMIZATION SUBMENU                            */}
+          {/* ============================================================== */}
+          {activePage === 'collage' && (() => {
+            const co = settings.collage || DEFAULT_COLLAGE_SETTINGS;
+            const updateCo = (partial: Partial<CollageStyleSettings>) =>
+              updateSettings({ collage: { ...co, ...partial } });
+
+            return (
+              <div className="space-y-3.5 animate-in fade-in duration-150">
+                {renderSubmenuHeader('Collage Settings', () =>
+                  updateSettings({
+                    collage: {
+                      ...DEFAULT_COLLAGE_SETTINGS,
+                      enabledCategories: { ...DEFAULT_COLLAGE_SETTINGS.enabledCategories },
+                    },
+                  })
+                )}
+
+                <p className="text-[11px] text-zinc-400 bg-[#18181c] border border-[#26262e] rounded-lg px-2.5 py-2">
+                  Full-bleed scenes: global background, text effects, word icons, edge glow, and Chroma colors are ignored.
+                </p>
+
+                {/* Intensity & Palette Mode */}
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Intensity</span>
+                  <div className="grid grid-cols-3 gap-1 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                    {(['calm', 'normal', 'chaos'] as const).map((lvl) => (
+                      <button
+                        key={lvl}
+                        type="button"
+                        onClick={() => updateCo({ intensity: lvl })}
+                        className={`py-1.5 rounded-lg text-[11px] font-semibold capitalize cursor-pointer ${
+                          (co.intensity || 'normal') === lvl ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {lvl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Palette Mode</span>
+                  <div className="grid grid-cols-3 gap-1 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                    {([
+                      { id: 'vivid', label: 'Vivid' },
+                      { id: 'cover', label: 'Cover Art' },
+                      { id: 'monochrome', label: 'Mono' },
+                    ] as const).map((pm) => (
+                      <button
+                        key={pm.id}
+                        type="button"
+                        onClick={() => updateCo({ paletteMode: pm.id })}
+                        className={`py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                          (co.paletteMode || 'vivid') === pm.id ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {pm.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Max Words & Font Set */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Max Words</span>
+                    <div className="grid grid-cols-3 gap-1 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                      {([1, 2, 3] as const).map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => updateCo({ maxWordsPerPhrase: n })}
+                          className={`py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                            (co.maxWordsPerPhrase ?? 3) === n ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Font Set</span>
+                    <select
+                      value={co.fontSet || 'varied'}
+                      onChange={(e) => updateCo({ fontSet: e.target.value as CollageStyleSettings['fontSet'] })}
+                      className="w-full px-2 py-1.5 rounded-xl bg-[#18181c] border border-[#26262e] text-[11px] text-white"
+                    >
+                      <option value="varied">Varied</option>
+                      <option value="grotesk">Grotesk</option>
+                      <option value="serif">Serif</option>
+                      <option value="retro">Retro Pixel</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Glitch Slider & Seed Controls */}
+                <div className="p-3 rounded-xl bg-[#18181c] border border-[#26262e] space-y-2.5 text-xs">
+                  <div>
+                    <div className="flex justify-between mb-1">
+                      <span className="text-zinc-300">Glitch Amount</span>
+                      <span className="font-mono text-zinc-200">{co.glitchAmount ?? 55}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={co.glitchAmount ?? 55}
+                      onChange={(e) => updateCo({ glitchAmount: parseInt(e.target.value, 10) })}
+                      className="w-full h-1 bg-[#252528] rounded-lg appearance-none cursor-pointer accent-white"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#26262e]">
+                    <span className="text-[11px] text-zinc-400 font-mono">Seed: {co.seed}</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={co.lockSeed}
+                        onClick={() => updateCo({ seed: Math.floor(Math.random() * 90000) + 1000 })}
+                        className="px-2 py-1 rounded bg-white/10 hover:bg-white/20 disabled:opacity-40 text-[10px] font-semibold text-white cursor-pointer"
+                      >
+                        Re-roll scenes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateCo({ lockSeed: !co.lockSeed })}
+                        className={`px-2 py-1 rounded text-[10px] font-semibold cursor-pointer ${
+                          co.lockSeed ? 'bg-emerald-500/20 text-emerald-300' : 'bg-white/5 text-zinc-400'
+                        }`}
+                      >
+                        {co.lockSeed ? 'Locked' : 'Lock scenes'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Toggles */}
+                <div className="space-y-1.5">
+                  {([
+                    { key: 'titleCard', label: 'Intro Title Scramble Card' },
+                    { key: 'miniCaption', label: 'Mini Caption Overlay' },
+                    { key: 'beatSync', label: 'Beat Sync Micro-Shake' },
+                    { key: 'coverArtInScenes', label: 'Cover Art in Scenes' },
+                  ] as const).map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex items-center justify-between p-2.5 rounded-xl bg-[#18181c] border border-[#26262e] text-xs cursor-pointer select-none"
+                    >
+                      <span className="text-white font-semibold">{item.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(co[item.key])}
+                        onChange={(e) => updateCo({ [item.key]: e.target.checked })}
+                        className="w-4 h-4 rounded bg-[#202020] border-zinc-600 cursor-pointer accent-white"
+                      />
+                    </label>
+                  ))}
+                </div>
+
+                {/* Category Toggles */}
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Scene Categories
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(['kinetic', 'retro', 'nature', 'cosmic', 'editorial', 'pop'] as CollageSceneCategory[]).map((cat) => (
+                      <label
+                        key={cat}
+                        className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#18181c] border border-[#26262e] text-[11px] cursor-pointer capitalize"
+                      >
+                        <span className="text-zinc-200">{cat}</span>
+                        <input
+                          type="checkbox"
+                          checked={co.enabledCategories?.[cat] !== false}
+                          onChange={(e) =>
+                            updateCo({
+                              enabledCategories: {
+                                ...co.enabledCategories,
+                                [cat]: e.target.checked,
+                              },
+                            })
+                          }
+                          className="w-3.5 h-3.5 accent-white cursor-pointer"
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Developer-only Tuning & Per-Scene Preview Picker */}
+                {settings.devOverlayEnabled && (
+                  <div className="p-3 rounded-xl bg-[#121218] border border-amber-500/30 space-y-2 text-[11px]">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold uppercase tracking-wider text-amber-300">
+                        Developer Tuning
+                      </span>
+                      <span className="font-mono text-emerald-300">{collageFps} FPS</span>
+                    </div>
+                    <label className="block space-y-1">
+                      <span className="text-zinc-300 block">Preview Scene Template</span>
+                      <select
+                        value={co.devPreviewTemplate || ''}
+                        onChange={(e) => updateCo({ devPreviewTemplate: e.target.value || null })}
+                        className="w-full px-2 py-1.5 rounded-lg bg-[#18181c] border border-[#2c2c34] text-xs text-white"
+                      >
+                        <option value="">Live Timeline (Auto)</option>
+                        {COLLAGE_SCENE_CATALOG.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name} ({t.category})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <div>
+                      <div className="flex justify-between text-zinc-300">
+                        <span>Cut Effect Scale</span>
+                        <span className="font-mono">{(co.cutIntensityScale ?? 1).toFixed(1)}x</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={1.5}
+                        step={0.1}
+                        value={co.cutIntensityScale ?? 1}
+                        onChange={(e) => updateCo({ cutIntensityScale: parseFloat(e.target.value) })}
+                        className="w-full h-1 bg-[#252528] rounded-lg appearance-none cursor-pointer accent-amber-400"
+                      />
+                    </div>
                   </div>
                 )}
               </div>
