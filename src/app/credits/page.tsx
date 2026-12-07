@@ -109,6 +109,9 @@ export default function CreditsPage() {
           <p>
             - LRCLIB (https://lrclib.net) — synced and plain lyrics lookup.
           </p>
+          <p>
+            - Montserrat Font (Julieta Ulanovsky &amp; contributors) — SIL Open Font License 1.1, used for the Fisheye Text Sphere lyric style.
+          </p>
           <p className="font-semibold text-zinc-400 pt-2">Notice of Attribution:</p>
           <p>
             - Microsoft Fluent Emoji is copyright (c) Microsoft Corporation and licensed under the MIT License.

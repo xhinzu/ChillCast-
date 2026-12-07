@@ -13,6 +13,8 @@ import {
   PlayerStyleSettings,
   RetroPhoneStyleSettings,
   RetroPhoneThemeColor,
+  FisheyeStyleSettings,
+  FisheyeTuningSettings,
   EdgeGlowMode,
   EdgeGlowColorSource,
   EdgeGlowStyleOption,
@@ -23,6 +25,8 @@ import {
   DEFAULT_WINDOWS98_SETTINGS,
   DEFAULT_PLAYER_SETTINGS,
   DEFAULT_RETRO_PHONE_SETTINGS,
+  DEFAULT_FISHEYE_SETTINGS,
+  DEFAULT_FISHEYE_TUNING,
   DEFAULT_INTENSE_EFFECTS,
 } from '@/lib/lyrics/settings';
 import { WINDOWS98_STICKERS } from './styles/Windows98Stage';
@@ -44,6 +48,7 @@ type MenuPage =
   | 'windows98'
   | 'player'
   | 'retro_phone'
+  | 'fisheye'
   | 'font'
   | 'edge-glow'
   | 'colors'
@@ -61,7 +66,7 @@ const STYLE_LABELS: { id: LyricsStyle; label: string; badge?: string }[] = [
   { id: 'windows98', label: 'Windows 98', badge: 'Media Player' },
   { id: 'player', label: 'Player', badge: 'Scenic' },
   { id: 'retro_phone', label: 'Retro Phone', badge: 'Pixel LCD' },
-  { id: 'fisheye', label: 'Fisheye', badge: '3D Cylinder' },
+  { id: 'fisheye', label: 'Fisheye', badge: 'Text sphere' },
   { id: 'codestyle', label: 'Codestyle', badge: 'Editor' },
   { id: 'branches', label: 'Branches', badge: 'Tree' },
   { id: 'web', label: 'Web', badge: 'Radial' },
@@ -93,6 +98,16 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
   const [coords, setCoords] = useState<{ top?: number; bottom?: number; left: number; maxHeight: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
+  const [fisheyeFps, setFisheyeFps] = useState<number>(60);
+
+  useEffect(() => {
+    const onFps = (e: Event) => {
+      const val = (e as CustomEvent<number>).detail;
+      if (typeof val === 'number') setFisheyeFps(val);
+    };
+    window.addEventListener('myujiku_fisheye_fps', onFps);
+    return () => window.removeEventListener('myujiku_fisheye_fps', onFps);
+  }, []);
 
   // Reset to main view whenever popover is closed
   useEffect(() => {
@@ -499,6 +514,36 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
                           ? 'Custom LCD'
                           : RETRO_PHONE_COLORS[settings.retroPhone?.themeColor || 'crimson']?.label || 'Crimson Red'}{' '}
                         • {settings.retroPhone?.revealMode === 'line' ? 'Line' : 'Word'}
+                      </p>
+                    </div>
+                  </div>
+                  <svg className="w-4 h-4 text-zinc-500 group-hover:text-white transition-colors" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+              )}
+
+              {/* Fisheye Text Sphere Settings (visible only when Fisheye style is active) */}
+              {settings.style === 'fisheye' && (
+                <button
+                  type="button"
+                  onClick={() => setActivePage('fisheye')}
+                  className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[#18181c] hover:bg-[#222228] border border-white/15 hover:border-white/30 transition-all cursor-pointer group text-left"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center shrink-0">
+                      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <circle cx="12" cy="12" r="9" />
+                        <ellipse cx="12" cy="12" rx="4" ry="9" />
+                        <line x1="3" y1="12" x2="21" y2="12" />
+                      </svg>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-white">
+                        Fisheye Settings
+                      </p>
+                      <p className="text-[11px] text-zinc-400">
+                        FOV {settings.fisheye?.fovDeg ?? 150} deg • {settings.fisheye?.colorMode || 'vivid'}
                       </p>
                     </div>
                   </div>
@@ -2369,6 +2414,307 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
                     </label>
                   ))}
                 </div>
+              </div>
+            );
+          })()}
+
+          {/* ============================================================== */}
+          {/* FISHEYE TEXT SPHERE CUSTOMIZATION SUBMENU                      */}
+          {/* ============================================================== */}
+          {activePage === 'fisheye' && (() => {
+            const fe = settings.fisheye || DEFAULT_FISHEYE_SETTINGS;
+            const tuning = fe.tuning || DEFAULT_FISHEYE_TUNING;
+            const updateFe = (partial: Partial<FisheyeStyleSettings>) =>
+              updateSettings({ fisheye: { ...fe, ...partial } });
+            const updateTuning = (partial: Partial<FisheyeTuningSettings>) =>
+              updateSettings({ fisheye: { ...fe, tuning: { ...tuning, ...partial } } });
+
+            return (
+              <div className="space-y-3.5 animate-in fade-in duration-150">
+                {renderSubmenuHeader('Fisheye Settings', () =>
+                  updateSettings({
+                    fisheye: { ...DEFAULT_FISHEYE_SETTINGS, tuning: { ...DEFAULT_FISHEYE_TUNING } },
+                  })
+                )}
+
+                <p className="text-[11px] text-zinc-400 bg-[#18181c] border border-[#26262e] rounded-lg px-2.5 py-2">
+                  Full-bleed scene: global background, edge glow, word icons, and text effects are ignored in this style.
+                </p>
+
+                {/* Sliders: FOV, Camera Sway, Vignette */}
+                <div className="p-3 rounded-xl bg-[#18181c] border border-[#26262e] space-y-2.5 text-xs">
+                  <div>
+                    <div className="flex justify-between mb-1">
+                      <span className="text-zinc-300">Field of View</span>
+                      <span className="font-mono text-zinc-200">{fe.fovDeg ?? 150} deg</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={90}
+                      max={180}
+                      step={5}
+                      value={fe.fovDeg ?? 150}
+                      onChange={(e) => updateFe({ fovDeg: parseInt(e.target.value, 10) })}
+                      className="w-full h-1 bg-[#252528] rounded-lg appearance-none cursor-pointer accent-white"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between mb-1">
+                      <span className="text-zinc-300">Camera Sway</span>
+                      <span className="font-mono text-zinc-200">{(fe.cameraSway ?? 1).toFixed(1)}x</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={2}
+                      step={0.1}
+                      value={fe.cameraSway ?? 1}
+                      onChange={(e) => updateFe({ cameraSway: parseFloat(e.target.value) })}
+                      className="w-full h-1 bg-[#252528] rounded-lg appearance-none cursor-pointer accent-white"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between mb-1">
+                      <span className="text-zinc-300">Vignette Strength</span>
+                      <span className="font-mono text-zinc-200">{fe.vignetteStrength ?? 45}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={fe.vignetteStrength ?? 45}
+                      onChange={(e) => updateFe({ vignetteStrength: parseInt(e.target.value, 10) })}
+                      className="w-full h-1 bg-[#252528] rounded-lg appearance-none cursor-pointer accent-white"
+                    />
+                  </div>
+                </div>
+
+                {/* Tile Density & Max Lines */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Tile Density
+                    </span>
+                    <div className="grid grid-cols-3 gap-1 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                      {(['sparse', 'normal', 'dense'] as const).map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => updateFe({ tileDensity: d })}
+                          className={`py-1 rounded-lg text-[10px] font-semibold capitalize cursor-pointer ${
+                            (fe.tileDensity || 'normal') === d ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          {d}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Max Lines
+                    </span>
+                    <div className="grid grid-cols-4 gap-1 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                      {([1, 2, 3, 4] as const).map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => updateFe({ maxLines: n })}
+                          className={`py-1 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                            (fe.maxLines ?? 4) === n ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          {n}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Color Mode & Text Color Mode */}
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Color Mode
+                  </span>
+                  <div className="grid grid-cols-2 gap-1 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                    {([
+                      { id: 'vivid', label: 'Vivid Sequence' },
+                      { id: 'cover', label: 'Follow Cover Art' },
+                      { id: 'single', label: 'Single Color' },
+                      { id: 'monochrome', label: 'Monochrome' },
+                    ] as const).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => updateFe({ colorMode: m.id })}
+                        className={`py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
+                          (fe.colorMode || 'vivid') === m.id ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                  {fe.colorMode === 'single' && (
+                    <label className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#18181c] border border-[#26262e] text-xs cursor-pointer">
+                      <span className="text-zinc-300">Background Color</span>
+                      <input
+                        type="color"
+                        value={fe.singleColor || '#eceef0'}
+                        onChange={(e) => updateFe({ singleColor: e.target.value })}
+                        className="w-6 h-5 bg-transparent border-0 cursor-pointer"
+                      />
+                    </label>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Text Color
+                  </span>
+                  <div className="grid grid-cols-3 gap-1 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                    {([
+                      { id: 'auto', label: 'Auto (4.5:1+)' },
+                      { id: 'black', label: 'Always Black' },
+                      { id: 'white', label: 'Always White' },
+                    ] as const).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => updateFe({ textColorMode: m.id })}
+                        className={`py-1.5 rounded-lg text-[10px] font-semibold cursor-pointer ${
+                          (fe.textColorMode || 'auto') === m.id ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Letter Case, Alignment, Word Build-In */}
+                <div className="grid grid-cols-3 gap-1.5">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Case</span>
+                    <div className="grid grid-cols-2 gap-0.5 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                      {([
+                        { id: 'lowercase', label: 'lower' },
+                        { id: 'as_written', label: 'Orig' },
+                      ] as const).map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => updateFe({ letterCase: c.id })}
+                          className={`py-1 rounded text-[10px] font-semibold cursor-pointer ${
+                            (fe.letterCase || 'lowercase') === c.id ? 'bg-white text-black' : 'text-zinc-400'
+                          }`}
+                        >
+                          {c.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Align</span>
+                    <div className="grid grid-cols-2 gap-0.5 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                      {(['left', 'center'] as const).map((a) => (
+                        <button
+                          key={a}
+                          type="button"
+                          onClick={() => updateFe({ alignment: a })}
+                          className={`py-1 rounded text-[10px] font-semibold capitalize cursor-pointer ${
+                            (fe.alignment || 'left') === a ? 'bg-white text-black' : 'text-zinc-400'
+                          }`}
+                        >
+                          {a}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Build-in</span>
+                    <div className="grid grid-cols-2 gap-0.5 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                      {([
+                        { id: 'dim_to_dark', label: 'Dim' },
+                        { id: 'pop', label: 'Pop' },
+                      ] as const).map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => updateFe({ wordBuildIn: b.id })}
+                          className={`py-1 rounded text-[10px] font-semibold cursor-pointer ${
+                            (fe.wordBuildIn || 'dim_to_dark') === b.id ? 'bg-white text-black' : 'text-zinc-400'
+                          }`}
+                        >
+                          {b.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Toggles */}
+                <div className="space-y-1.5">
+                  {([
+                    { key: 'showSurroundingCopies', label: 'Show Surrounding Sphere Copies' },
+                    { key: 'spinTransition', label: 'Spin Transition Between Groups' },
+                    { key: 'hyphenate', label: 'Hyphenated Line Breaks' },
+                    { key: 'filmGrain', label: 'Soft Film Grain' },
+                  ] as const).map((item) => (
+                    <label
+                      key={item.key}
+                      className="flex items-center justify-between p-2.5 rounded-xl bg-[#18181c] border border-[#26262e] text-xs cursor-pointer select-none"
+                    >
+                      <span className="text-white font-semibold">{item.label}</span>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(fe[item.key])}
+                        onChange={(e) => updateFe({ [item.key]: e.target.checked })}
+                        className="w-4 h-4 rounded bg-[#202020] border-zinc-600 cursor-pointer accent-white"
+                      />
+                    </label>
+                  ))}
+                </div>
+
+                {/* Developer-only Tuning Panel */}
+                {settings.devOverlayEnabled && (
+                  <div className="p-3 rounded-xl bg-[#121218] border border-amber-500/30 space-y-2 text-[11px]">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold uppercase tracking-wider text-amber-300">
+                        Developer Tuning
+                      </span>
+                      <span className="font-mono text-emerald-300">{fisheyeFps} FPS</span>
+                    </div>
+                    {([
+                      { key: 'lonStepDeg', label: 'Lon Spacing', min: 45, max: 140, step: 5, unit: 'deg' },
+                      { key: 'latStepDeg', label: 'Lat Spacing', min: 30, max: 90, step: 5, unit: 'deg' },
+                      { key: 'rowOffset', label: 'Row Offset', min: 0, max: 1, step: 0.1, unit: '' },
+                      { key: 'swayYawDeg', label: 'Sway Yaw', min: 0, max: 10, step: 0.5, unit: 'deg' },
+                      { key: 'swayPitchDeg', label: 'Sway Pitch', min: 0, max: 10, step: 0.5, unit: 'deg' },
+                      { key: 'swayPeriodSec', label: 'Sway Period', min: 3, max: 16, step: 1, unit: 's' },
+                      { key: 'spinDurationMs', label: 'Spin Duration', min: 150, max: 600, step: 25, unit: 'ms' },
+                      { key: 'spinAngleDeg', label: 'Spin Angle', min: 90, max: 180, step: 5, unit: 'deg' },
+                      { key: 'wordBuildMs', label: 'Word Build', min: 150, max: 700, step: 25, unit: 'ms' },
+                    ] as const).map((sl) => (
+                      <div key={sl.key}>
+                        <div className="flex justify-between text-zinc-300">
+                          <span>{sl.label}</span>
+                          <span className="font-mono">{tuning[sl.key]}{sl.unit}</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={sl.min}
+                          max={sl.max}
+                          step={sl.step}
+                          value={tuning[sl.key]}
+                          onChange={(e) => updateTuning({ [sl.key]: parseFloat(e.target.value) })}
+                          className="w-full h-1 bg-[#252528] rounded-lg appearance-none cursor-pointer accent-amber-400"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })()}

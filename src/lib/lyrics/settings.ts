@@ -218,6 +218,70 @@ export const DEFAULT_RETRO_PHONE_SETTINGS: RetroPhoneStyleSettings = {
   showSoftKeys: true,
 };
 
+export interface FisheyeTuningSettings {
+  lonStepDeg: number;     // 45 to 140 (default 90)
+  latStepDeg: number;     // 30 to 90 (default 50)
+  rowOffset: number;      // 0 to 1 (default 0.5)
+  swayYawDeg: number;     // 0 to 10 (default 3)
+  swayPitchDeg: number;   // 0 to 10 (default 3)
+  swayRollDeg: number;    // 0 to 10 (default 2)
+  swayPeriodSec: number;  // 3 to 16 (default 8)
+  spinDurationMs: number; // 150 to 600 (default 300)
+  spinAngleDeg: number;   // 90 to 180 (default 135)
+  wordBuildMs: number;    // 150 to 700 (default 350)
+}
+
+export const DEFAULT_FISHEYE_TUNING: FisheyeTuningSettings = {
+  lonStepDeg: 90,
+  latStepDeg: 50,
+  rowOffset: 0.5,
+  swayYawDeg: 3,
+  swayPitchDeg: 3,
+  swayRollDeg: 2,
+  swayPeriodSec: 8,
+  spinDurationMs: 300,
+  spinAngleDeg: 135,
+  wordBuildMs: 350,
+};
+
+export interface FisheyeStyleSettings {
+  fovDeg: number; // 90 to 180 (default 150)
+  tileDensity: 'sparse' | 'normal' | 'dense';
+  showSurroundingCopies: boolean;
+  cameraSway: number; // 0 to 2 (default 1)
+  spinTransition: boolean;
+  vignetteStrength: number; // 0 to 100 (default 45)
+  colorMode: 'vivid' | 'cover' | 'single' | 'monochrome';
+  singleColor: string;
+  textColorMode: 'auto' | 'black' | 'white';
+  letterCase: 'lowercase' | 'as_written';
+  alignment: 'left' | 'center';
+  maxLines: number; // 1 to 4 (default 4)
+  hyphenate: boolean;
+  wordBuildIn: 'dim_to_dark' | 'pop';
+  filmGrain: boolean;
+  tuning: FisheyeTuningSettings;
+}
+
+export const DEFAULT_FISHEYE_SETTINGS: FisheyeStyleSettings = {
+  fovDeg: 150,
+  tileDensity: 'normal',
+  showSurroundingCopies: true,
+  cameraSway: 1.0,
+  spinTransition: true,
+  vignetteStrength: 45,
+  colorMode: 'vivid',
+  singleColor: '#eceef0',
+  textColorMode: 'auto',
+  letterCase: 'lowercase',
+  alignment: 'left',
+  maxLines: 4,
+  hyphenate: true,
+  wordBuildIn: 'dim_to_dark',
+  filmGrain: false,
+  tuning: { ...DEFAULT_FISHEYE_TUNING },
+};
+
 export interface LyricsSettings {
   version: number;
   style: LyricsStyle;
@@ -258,11 +322,12 @@ export interface LyricsSettings {
   windows98: Windows98StyleSettings;
   player: PlayerStyleSettings;
   retroPhone: RetroPhoneStyleSettings;
+  fisheye: FisheyeStyleSettings;
   offsets: Record<string, number>; // trackId -> offset seconds (-3.0 to +3.0)
 }
 
 export const DEFAULT_LYRICS_SETTINGS: LyricsSettings = {
-  version: 1,
+  version: 2,
   style: 'classic',
   font: 'inter',
   textSize: 100,
@@ -301,10 +366,119 @@ export const DEFAULT_LYRICS_SETTINGS: LyricsSettings = {
   windows98: { ...DEFAULT_WINDOWS98_SETTINGS },
   player: { ...DEFAULT_PLAYER_SETTINGS },
   retroPhone: { ...DEFAULT_RETRO_PHONE_SETTINGS },
+  fisheye: { ...DEFAULT_FISHEYE_SETTINGS, tuning: { ...DEFAULT_FISHEYE_TUNING } },
   offsets: {},
 };
 
 export const LYRICS_SETTINGS_KEY = 'chillify_lyrics_settings_v1';
+
+export function migrateFisheyeSettings(
+  rawFisheye: unknown,
+  legacyRoot?: Record<string, unknown>
+): FisheyeStyleSettings {
+  const src = (rawFisheye && typeof rawFisheye === 'object' ? rawFisheye : {}) as Record<string, unknown>;
+  const root = (legacyRoot && typeof legacyRoot === 'object' ? legacyRoot : {}) as Record<string, unknown>;
+
+  // Migrate old "lensStrength" -> fovDeg (90..180)
+  const legacyLens =
+    typeof src.lensStrength === 'number'
+      ? src.lensStrength
+      : typeof root.lensStrength === 'number'
+      ? root.lensStrength
+      : undefined;
+  let fovDeg =
+    typeof src.fovDeg === 'number'
+      ? src.fovDeg
+      : legacyLens !== undefined
+      ? Math.round(90 + Math.max(0, Math.min(100, legacyLens)) * 0.9)
+      : DEFAULT_FISHEYE_SETTINGS.fovDeg;
+  fovDeg = Math.max(90, Math.min(180, fovDeg));
+
+  // Migrate old "linesVisible" -> maxLines (1..4)
+  const legacyLines =
+    typeof src.linesVisible === 'number'
+      ? src.linesVisible
+      : typeof root.linesVisible === 'number'
+      ? root.linesVisible
+      : undefined;
+  let maxLines =
+    typeof src.maxLines === 'number'
+      ? src.maxLines
+      : legacyLines !== undefined
+      ? Math.round(legacyLines)
+      : DEFAULT_FISHEYE_SETTINGS.maxLines;
+  maxLines = Math.max(1, Math.min(4, maxLines));
+
+  const tileDensity =
+    src.tileDensity === 'sparse' || src.tileDensity === 'normal' || src.tileDensity === 'dense'
+      ? src.tileDensity
+      : DEFAULT_FISHEYE_SETTINGS.tileDensity;
+  const colorMode =
+    src.colorMode === 'vivid' ||
+    src.colorMode === 'cover' ||
+    src.colorMode === 'single' ||
+    src.colorMode === 'monochrome'
+      ? src.colorMode
+      : DEFAULT_FISHEYE_SETTINGS.colorMode;
+  const textColorMode =
+    src.textColorMode === 'auto' || src.textColorMode === 'black' || src.textColorMode === 'white'
+      ? src.textColorMode
+      : DEFAULT_FISHEYE_SETTINGS.textColorMode;
+  const letterCase =
+    src.letterCase === 'lowercase' || src.letterCase === 'as_written'
+      ? src.letterCase
+      : DEFAULT_FISHEYE_SETTINGS.letterCase;
+  const alignment =
+    src.alignment === 'left' || src.alignment === 'center'
+      ? src.alignment
+      : DEFAULT_FISHEYE_SETTINGS.alignment;
+  const wordBuildIn =
+    src.wordBuildIn === 'dim_to_dark' || src.wordBuildIn === 'pop'
+      ? src.wordBuildIn
+      : DEFAULT_FISHEYE_SETTINGS.wordBuildIn;
+
+  const rawTuning =
+    src.tuning && typeof src.tuning === 'object' ? (src.tuning as Partial<FisheyeTuningSettings>) : {};
+
+  return {
+    fovDeg,
+    tileDensity,
+    showSurroundingCopies:
+      typeof src.showSurroundingCopies === 'boolean'
+        ? src.showSurroundingCopies
+        : DEFAULT_FISHEYE_SETTINGS.showSurroundingCopies,
+    cameraSway:
+      typeof src.cameraSway === 'number'
+        ? Math.max(0, Math.min(2, src.cameraSway))
+        : DEFAULT_FISHEYE_SETTINGS.cameraSway,
+    spinTransition:
+      typeof src.spinTransition === 'boolean'
+        ? src.spinTransition
+        : DEFAULT_FISHEYE_SETTINGS.spinTransition,
+    vignetteStrength:
+      typeof src.vignetteStrength === 'number'
+        ? Math.max(0, Math.min(100, src.vignetteStrength))
+        : DEFAULT_FISHEYE_SETTINGS.vignetteStrength,
+    colorMode,
+    singleColor:
+      typeof src.singleColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(src.singleColor)
+        ? src.singleColor
+        : DEFAULT_FISHEYE_SETTINGS.singleColor,
+    textColorMode,
+    letterCase,
+    alignment,
+    maxLines,
+    hyphenate:
+      typeof src.hyphenate === 'boolean' ? src.hyphenate : DEFAULT_FISHEYE_SETTINGS.hyphenate,
+    wordBuildIn,
+    filmGrain:
+      typeof src.filmGrain === 'boolean' ? src.filmGrain : DEFAULT_FISHEYE_SETTINGS.filmGrain,
+    tuning: {
+      ...DEFAULT_FISHEYE_TUNING,
+      ...rawTuning,
+    },
+  };
+}
 
 export function loadLyricsSettings(): LyricsSettings {
   if (typeof window === 'undefined') return DEFAULT_LYRICS_SETTINGS;
@@ -468,6 +642,7 @@ export function loadLyricsSettings(): LyricsSettings {
         ...DEFAULT_RETRO_PHONE_SETTINGS,
         ...(parsed.retroPhone && typeof parsed.retroPhone === 'object' ? parsed.retroPhone : {}),
       },
+      fisheye: migrateFisheyeSettings(parsed.fisheye, parsed),
       offsets: { ...parsed.offsets },
     };
   } catch {

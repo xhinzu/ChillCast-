@@ -1278,7 +1278,23 @@ export default function LyricsPage() {
           />
         );
       case 'fisheye':
-        return <FisheyeStage {...commonProps} />;
+        return (
+          <FisheyeStage
+            lines={displayLines}
+            activeLineIndex={lineIndex}
+            activeWordIndex={wordIndex}
+            effectiveTimeRef={effectiveTimeRef}
+            fisheyeSettings={settings.fisheye}
+            quality={settings.quality}
+            font={settings.font}
+            textSize={settings.textSize}
+            cameraMovementEnabled={settings.cameraMovementEnabled}
+            chromaEnabled={settings.chromaEnabled}
+            chromaVividness={settings.chromaVividness}
+            trackId={currentTrack?.id}
+            palette={palette}
+          />
+        );
       case 'codestyle':
         return <CodestyleStage {...commonProps} />;
       case 'branches':
@@ -1367,7 +1383,7 @@ export default function LyricsPage() {
 
       {/* Edge Glow Visualizer (Lumn-inspired light ring / Chroma running RGB) */}
       <EdgeGlow
-        enabled={settings.edgeGlowEnabled}
+        enabled={settings.edgeGlowEnabled && settings.style !== 'fisheye'}
         mode={settings.edgeGlowMode}
         thickness={settings.edgeGlowThickness}
         glowSize={settings.edgeGlowSize}
@@ -1930,7 +1946,7 @@ export default function LyricsPage() {
                 activeWordIndex={wordIndex}
                 visualTimeline={visualTimeline}
                 stageContainerRef={stageWrapperRef}
-                wordEffectsEnabled={settings.wordEffectsEnabled}
+                wordEffectsEnabled={settings.wordEffectsEnabled && settings.style !== 'fisheye'}
                 effectFrequency={settings.effectFrequency}
                 effectStrength={settings.effectStrength}
                 screenShakeEnabled={settings.screenShakeEnabled}
