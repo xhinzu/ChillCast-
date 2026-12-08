@@ -13,6 +13,7 @@ export type LyricsStyle =
   | 'dooreye'
   | 'chat_bubbles'
   | 'collage'
+  | 'silhouette'
   | 'codestyle'
   | 'branches'
   | 'web';
@@ -423,6 +424,26 @@ export const DEFAULT_COLLAGE_SETTINGS: CollageStyleSettings = {
   showEmojis: true,
 };
 
+export interface SilhouetteStyleSettings {
+  glowColor: string;
+  glowIntensity: number; // 0 to 100
+  textMode: 'behind' | 'front';
+  invertContrast: boolean;
+  flashOnLine: boolean;
+  silhouetteScale: number; // 0.7 to 1.3
+  showEmojis: boolean;
+}
+
+export const DEFAULT_SILHOUETTE_SETTINGS: SilhouetteStyleSettings = {
+  glowColor: '#ef4444',
+  glowIntensity: 85,
+  textMode: 'behind',
+  invertContrast: false,
+  flashOnLine: true,
+  silhouetteScale: 1.0,
+  showEmojis: true,
+};
+
 export interface LyricsSettings {
   version: number;
   style: LyricsStyle;
@@ -467,6 +488,7 @@ export interface LyricsSettings {
   dooreye: DooreyeStyleSettings;
   chatBubbles: ChatBubblesStyleSettings;
   collage: CollageStyleSettings;
+  silhouette: SilhouetteStyleSettings;
   offsets: Record<string, number>; // trackId -> offset seconds (-3.0 to +3.0)
 }
 
@@ -514,6 +536,7 @@ export const DEFAULT_LYRICS_SETTINGS: LyricsSettings = {
   dooreye: { ...DEFAULT_DOOREYE_SETTINGS },
   chatBubbles: { ...DEFAULT_CHAT_BUBBLES_SETTINGS },
   collage: { ...DEFAULT_COLLAGE_SETTINGS, enabledCategories: { ...DEFAULT_COLLAGE_SETTINGS.enabledCategories } },
+  silhouette: { ...DEFAULT_SILHOUETTE_SETTINGS },
   offsets: {},
 };
 
@@ -655,6 +678,7 @@ export function loadLyricsSettings(): LyricsSettings {
       'dooreye',
       'chat_bubbles',
       'collage',
+      'silhouette',
       'codestyle',
       'branches',
       'web',
@@ -809,6 +833,10 @@ export function loadLyricsSettings(): LyricsSettings {
             ? parsed.collage.enabledCategories
             : {}),
         },
+      },
+      silhouette: {
+        ...DEFAULT_SILHOUETTE_SETTINGS,
+        ...(parsed.silhouette && typeof parsed.silhouette === 'object' ? parsed.silhouette : {}),
       },
       offsets: { ...parsed.offsets },
     };
