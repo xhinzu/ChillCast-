@@ -8,6 +8,8 @@ import {
   PlayerStyleSettings,
 } from '@/lib/lyrics/settings';
 import { usePlayback } from '@/context/PlaybackContext';
+import { StyledLyricEmoji } from '@/components/lyrics/visuals/StyledLyricEmoji';
+import { getEmojiForLyricWord } from '@/lib/lyrics/emojiMap';
 
 export const PLAYER_BACKGROUNDS = [
   { id: 'bg-1', src: '/lyrics/player/bg-1.jpg', label: 'Flower Garden' },
@@ -227,15 +229,17 @@ export default function PlayerStage({
                     <span>
                       {words.map((w, wi) => {
                         const spoken = wi < revealedWordCount;
+                        const emoji = playerSettings.showEmojis !== false ? getEmojiForLyricWord(w) : null;
                         return (
                           <span
                             key={`${index}-${wi}`}
-                            className={`inline-block mr-[0.26em] last:mr-0 transition-all duration-150 ${
+                            className={`inline-flex items-center gap-1 mr-[0.26em] last:mr-0 transition-all duration-150 ${
                               spoken ? 'text-white font-bold' : 'text-white/45 font-medium'
                             }`}
                             style={spoken ? { textShadow: glowShadow } : undefined}
                           >
-                            {w}
+                            <span>{w}</span>
+                            {spoken && emoji && <StyledLyricEmoji emoji={emoji} variant="glow" sizePx={22} />}
                           </span>
                         );
                       })}

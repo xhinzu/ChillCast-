@@ -9,6 +9,8 @@ import {
 } from '@/lib/lyrics/settings';
 import { usePlayback } from '@/context/PlaybackContext';
 import { useBeatEnergy } from '@/hooks/useBeatEnergy';
+import { StyledLyricEmoji } from '@/components/lyrics/visuals/StyledLyricEmoji';
+import { getEmojiForLyricWord } from '@/lib/lyrics/emojiMap';
 
 export const RETRO_PHONE_COLORS: Record<
   Exclude<RetroPhoneThemeColor, 'custom'>,
@@ -346,22 +348,33 @@ export default function RetroPhoneStage({
                 className="font-bold leading-[1.22] tracking-tight break-words"
                 style={{ fontSize: `${1.45 * scale}rem` }}
               >
-                {visibleWords.map((word, idx) => (
-                  <span
-                    key={`${activeLineIndex}-${idx}`}
-                    className="inline-block mr-[0.38em]"
-                    style={
-                      rp.waveEnabled && (rp.waveIntensity ?? 40) > 0
-                        ? {
-                            animation: `rpWordWave ${(1.8 * 100) / Math.max(50, rp.waveSpeed ?? 100)}s ease-in-out infinite`,
-                            animationDelay: `${idx * -0.15}s`,
-                          }
-                        : undefined
-                    }
-                  >
-                    {word}
-                  </span>
-                ))}
+                {visibleWords.map((word, idx) => {
+                  const emoji = rp.showEmojis !== false ? getEmojiForLyricWord(word) : null;
+                  return (
+                    <span
+                      key={`${activeLineIndex}-${idx}`}
+                      className="inline-flex items-center gap-1.5 mr-[0.38em]"
+                      style={
+                        rp.waveEnabled && (rp.waveIntensity ?? 40) > 0
+                          ? {
+                              animation: `rpWordWave ${(1.8 * 100) / Math.max(50, rp.waveSpeed ?? 100)}s ease-in-out infinite`,
+                              animationDelay: `${idx * -0.15}s`,
+                            }
+                          : undefined
+                      }
+                    >
+                      <span>{word}</span>
+                      {emoji && (
+                        <StyledLyricEmoji
+                          emoji={emoji}
+                          variant="pixel_lcd"
+                          sizePx={Math.round(26 * scale)}
+                          monochromeDark={ink === '#09090b'}
+                        />
+                      )}
+                    </span>
+                  );
+                })}
               </div>
             ) : (
               <div className="space-y-1">

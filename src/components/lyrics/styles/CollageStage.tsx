@@ -19,6 +19,7 @@ import {
 } from '@/lib/lyrics/settings';
 import { FlashBudget } from '@/lib/lyrics/visuals/effects/FlashBudget';
 import { useBeatEnergy } from '@/hooks/useBeatEnergy';
+import { findEmojisInText, StyledLyricEmoji } from '@/components/lyrics/visuals/StyledLyricEmoji';
 
 const CollageScenesA = dynamic(() => import('./collage/CollageScenesA'), { ssr: false });
 const CollageScenesB = dynamic(() => import('./collage/CollageScenesB'), { ssr: false });
@@ -323,6 +324,27 @@ export default function CollageStage({
           {displayCue.phrase.text}
         </div>
       )}
+
+      {/* Style-Matched Lyric Emojis */}
+      {cs.showEmojis !== false && displayCue && (() => {
+        const emojis = findEmojisInText(displayCue.phrase.text, 2);
+        if (emojis.length === 0) return null;
+        const isPixelScene =
+          displayCue.templateId === 'retro_crt' || displayCue.templateId === 'pixel_tiles_runner';
+        return (
+          <div className="pointer-events-none absolute bottom-4 right-5 z-30 flex items-center gap-2">
+            {emojis.map((em) => (
+              <StyledLyricEmoji
+                key={em}
+                emoji={em}
+                variant={isPixelScene ? 'pixel_color' : 'collage'}
+                sizePx={isPixelScene ? 32 : 26}
+                accentColor={displayCue.palette.accent}
+              />
+            ))}
+          </div>
+        );
+      })()}
 
       {/* Soft Photosensitivity-Safe Flash Overlay (<= 0.35 opacity) */}
       {cutFx.flash && (

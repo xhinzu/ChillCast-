@@ -11,7 +11,7 @@ export type LyricsStyle =
   | 'player'
   | 'retro_phone'
   | 'dooreye'
-  | 'dreamglow'
+  | 'chat_bubbles'
   | 'collage'
   | 'codestyle'
   | 'branches'
@@ -131,6 +131,7 @@ export interface Windows98StyleSettings {
   motionIntensity: number;
   motionSpeed: number;
   motionTarget: 'desktop' | 'window';
+  showEmojis?: boolean;
 }
 
 export const DEFAULT_WINDOWS98_SETTINGS: Windows98StyleSettings = {
@@ -155,6 +156,7 @@ export const DEFAULT_WINDOWS98_SETTINGS: Windows98StyleSettings = {
   motionIntensity: 50,
   motionSpeed: 100,
   motionTarget: 'desktop',
+  showEmojis: true,
 };
 
 export interface PlayerStyleSettings {
@@ -167,6 +169,7 @@ export interface PlayerStyleSettings {
   glowIntensity: number; // 0..100
   showTrackInfo: boolean;
   visibleLines: number; // 3..6
+  showEmojis?: boolean;
 }
 
 export const DEFAULT_PLAYER_SETTINGS: PlayerStyleSettings = {
@@ -179,6 +182,7 @@ export const DEFAULT_PLAYER_SETTINGS: PlayerStyleSettings = {
   glowIntensity: 75,
   showTrackInfo: true,
   visibleLines: 5,
+  showEmojis: true,
 };
 
 export type RetroPhoneThemeColor =
@@ -209,6 +213,7 @@ export interface RetroPhoneStyleSettings {
   waveEnabled: boolean;
   waveIntensity: number; // 0..100
   waveSpeed: number; // 50..200 (%)
+  showEmojis?: boolean;
 }
 
 export const DEFAULT_RETRO_PHONE_SETTINGS: RetroPhoneStyleSettings = {
@@ -230,6 +235,7 @@ export const DEFAULT_RETRO_PHONE_SETTINGS: RetroPhoneStyleSettings = {
   waveEnabled: true,
   waveIntensity: 40,
   waveSpeed: 100,
+  showEmojis: true,
 };
 
 export interface FisheyeTuningSettings {
@@ -310,6 +316,7 @@ export interface DooreyeStyleSettings {
   alignment: 'left' | 'center';
   maxLines: number; // 1 to 4 (default 4)
   filmGrain: boolean;
+  showEmojis?: boolean;
 }
 
 export const DEFAULT_DOOREYE_SETTINGS: DooreyeStyleSettings = {
@@ -326,35 +333,43 @@ export const DEFAULT_DOOREYE_SETTINGS: DooreyeStyleSettings = {
   alignment: 'left',
   maxLines: 4,
   filmGrain: false,
+  showEmojis: true,
 };
 
-export type DreamGlowMotif =
-  | 'auto'
-  | 'glow_text'
-  | 'cross_axis'
-  | 'orbit_ring'
-  | 'eye_lens'
-  | 'wave_ribbon'
-  | 'imessage_chat';
+export type ChatPlatformTheme =
+  | 'instagram'
+  | 'whatsapp'
+  | 'snapchat'
+  | 'messenger'
+  | 'imessage_light'
+  | 'imessage_dark'
+  | 'discord_dark';
 
-export interface DreamGlowStyleSettings {
-  motifMode: DreamGlowMotif;
-  paletteTheme: 'y2k_dream' | 'midnight_neon' | 'pastel_pop' | 'cover';
-  glowIntensity: number; // 0..100
-  chromaticEcho: boolean;
-  showStars: boolean;
-  letterCase: 'lowercase' | 'as_written';
-  kineticMotion: boolean;
+export interface ChatBubblesStyleSettings {
+  theme: ChatPlatformTheme;
+  bubbleShape: 'rounded' | 'pill' | 'sharp';
+  turnPattern: 'alternate' | 'every_two';
+  showTypingIndicator: boolean;
+  showTimestamps: boolean;
+  showHeader: boolean;
+  showReactions: boolean;
+  showEmojis?: boolean;
+  visibleMessages: 4 | 6 | 8;
+  leftName: string;
+  rightName: string;
 }
 
-export const DEFAULT_DREAMGLOW_SETTINGS: DreamGlowStyleSettings = {
-  motifMode: 'auto',
-  paletteTheme: 'y2k_dream',
-  glowIntensity: 75,
-  chromaticEcho: true,
-  showStars: true,
-  letterCase: 'lowercase',
-  kineticMotion: true,
+export const DEFAULT_CHAT_BUBBLES_SETTINGS: ChatBubblesStyleSettings = {
+  theme: 'instagram',
+  bubbleShape: 'rounded',
+  turnPattern: 'alternate',
+  showTypingIndicator: true,
+  showTimestamps: true,
+  showHeader: true,
+  showReactions: true,
+  visibleMessages: 6,
+  leftName: 'MyuJiku',
+  rightName: '',
 };
 
 export type CollageSceneCategory =
@@ -380,6 +395,7 @@ export interface CollageStyleSettings {
   fontSet: 'varied' | 'grotesk' | 'serif' | 'retro';
   devPreviewTemplate: string | null;
   cutIntensityScale: number; // 0.5 to 1.5
+  showEmojis?: boolean;
 }
 
 export const DEFAULT_COLLAGE_SETTINGS: CollageStyleSettings = {
@@ -404,6 +420,7 @@ export const DEFAULT_COLLAGE_SETTINGS: CollageStyleSettings = {
   fontSet: 'varied',
   devPreviewTemplate: null,
   cutIntensityScale: 1.0,
+  showEmojis: true,
 };
 
 export interface LyricsSettings {
@@ -448,7 +465,7 @@ export interface LyricsSettings {
   retroPhone: RetroPhoneStyleSettings;
   fisheye: FisheyeStyleSettings;
   dooreye: DooreyeStyleSettings;
-  dreamglow: DreamGlowStyleSettings;
+  chatBubbles: ChatBubblesStyleSettings;
   collage: CollageStyleSettings;
   offsets: Record<string, number>; // trackId -> offset seconds (-3.0 to +3.0)
 }
@@ -495,7 +512,7 @@ export const DEFAULT_LYRICS_SETTINGS: LyricsSettings = {
   retroPhone: { ...DEFAULT_RETRO_PHONE_SETTINGS },
   fisheye: { ...DEFAULT_FISHEYE_SETTINGS, tuning: { ...DEFAULT_FISHEYE_TUNING } },
   dooreye: { ...DEFAULT_DOOREYE_SETTINGS },
-  dreamglow: { ...DEFAULT_DREAMGLOW_SETTINGS },
+  chatBubbles: { ...DEFAULT_CHAT_BUBBLES_SETTINGS },
   collage: { ...DEFAULT_COLLAGE_SETTINGS, enabledCategories: { ...DEFAULT_COLLAGE_SETTINGS.enabledCategories } },
   offsets: {},
 };
@@ -619,7 +636,7 @@ export function loadLyricsSettings(): LyricsSettings {
 
     // Migration: fisheye_visual -> fisheye, codestyle_visual -> codestyle
     let style: LyricsStyle = parsed.style;
-    if ((style as string) === 'fisheye_visual' || (style as string) === 'fisheye') {
+    if ((style as string) === 'fisheye_visual' || (style as string) === 'fisheye' || (style as string) === 'dreamglow') {
       style = 'classic';
     } else if ((style as string) === 'codestyle_visual') {
       style = 'codestyle';
@@ -636,7 +653,7 @@ export function loadLyricsSettings(): LyricsSettings {
       'player',
       'retro_phone',
       'dooreye',
-      'dreamglow',
+      'chat_bubbles',
       'collage',
       'codestyle',
       'branches',
@@ -779,9 +796,9 @@ export function loadLyricsSettings(): LyricsSettings {
         ...DEFAULT_DOOREYE_SETTINGS,
         ...(parsed.dooreye && typeof parsed.dooreye === 'object' ? parsed.dooreye : {}),
       },
-      dreamglow: {
-        ...DEFAULT_DREAMGLOW_SETTINGS,
-        ...(parsed.dreamglow && typeof parsed.dreamglow === 'object' ? parsed.dreamglow : {}),
+      chatBubbles: {
+        ...DEFAULT_CHAT_BUBBLES_SETTINGS,
+        ...(parsed.chatBubbles && typeof parsed.chatBubbles === 'object' ? parsed.chatBubbles : {}),
       },
       collage: {
         ...DEFAULT_COLLAGE_SETTINGS,

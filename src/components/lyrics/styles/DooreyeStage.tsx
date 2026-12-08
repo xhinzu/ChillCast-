@@ -17,6 +17,7 @@ import {
   type LyricsQuality,
 } from '@/lib/lyrics/settings';
 import DooreyeCssFallback from './DooreyeCssFallback';
+import { getEmojiForLyricWord } from '@/lib/lyrics/emojiMap';
 
 const DooreyeWebGLCanvas = dynamic(() => import('./DooreyeWebGLCanvas'), { ssr: false });
 
@@ -139,15 +140,18 @@ export default function DooreyeStage({
     [groups, activeGroupIdx]
   );
 
-  const layout = useMemo(
-    () =>
-      layoutDooreyeBlock(activeGroup?.words || [], {
-        maxLines: ds.maxLines,
-        letterCase: ds.letterCase,
-        alignment: ds.alignment,
-      }),
-    [activeGroup, ds.maxLines, ds.letterCase, ds.alignment]
-  );
+  const layout = useMemo(() => {
+    const words = (activeGroup?.words || []).map((w) => {
+      if (ds.showEmojis === false) return w;
+      const em = getEmojiForLyricWord(w.text);
+      return em ? { ...w, text: `${w.text} ${em}` } : w;
+    });
+    return layoutDooreyeBlock(words, {
+      maxLines: ds.maxLines,
+      letterCase: ds.letterCase,
+      alignment: ds.alignment,
+    });
+  }, [activeGroup, ds.maxLines, ds.letterCase, ds.alignment, ds.showEmojis]);
 
   const colorIdx = isInstrumentalGap ? Math.max(0, activeGroupIdx) + 1 : Math.max(0, activeGroupIdx);
   const bgHex = useMemo(

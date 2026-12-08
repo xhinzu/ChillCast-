@@ -14,8 +14,8 @@ import {
   RetroPhoneStyleSettings,
   RetroPhoneThemeColor,
   DooreyeStyleSettings,
-  DreamGlowStyleSettings,
-  DreamGlowMotif,
+  ChatBubblesStyleSettings,
+  ChatPlatformTheme,
   CollageStyleSettings,
   CollageSceneCategory,
   EdgeGlowMode,
@@ -29,7 +29,7 @@ import {
   DEFAULT_PLAYER_SETTINGS,
   DEFAULT_RETRO_PHONE_SETTINGS,
   DEFAULT_DOOREYE_SETTINGS,
-  DEFAULT_DREAMGLOW_SETTINGS,
+  DEFAULT_CHAT_BUBBLES_SETTINGS,
   DEFAULT_COLLAGE_SETTINGS,
   DEFAULT_INTENSE_EFFECTS,
 } from '@/lib/lyrics/settings';
@@ -54,7 +54,7 @@ type MenuPage =
   | 'player'
   | 'retro_phone'
   | 'dooreye'
-  | 'dreamglow'
+  | 'chat_bubbles'
   | 'collage'
   | 'font'
   | 'edge-glow'
@@ -74,7 +74,7 @@ const STYLE_LABELS: { id: LyricsStyle; label: string; badge?: string }[] = [
   { id: 'player', label: 'Player', badge: 'Scenic' },
   { id: 'retro_phone', label: 'Retro Phone', badge: 'Pixel LCD' },
   { id: 'dooreye', label: 'Dooreye', badge: 'Peephole' },
-  { id: 'dreamglow', label: 'Dream Glow', badge: 'Y2K Neon' },
+  { id: 'chat_bubbles', label: 'Chat Bubbles', badge: '2-Way Chat' },
   { id: 'collage', label: 'Collage', badge: 'Scene cuts' },
   { id: 'codestyle', label: 'Codestyle', badge: 'Editor' },
   { id: 'branches', label: 'Branches', badge: 'Tree' },
@@ -568,23 +568,23 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
                 </button>
               )}
 
-              {/* Dream Glow Style Settings (visible only when Dream Glow style is active) */}
-              {settings.style === 'dreamglow' && (
+              {/* Chat Bubbles Style Settings (visible only when Chat Bubbles style is active) */}
+              {settings.style === 'chat_bubbles' && (
                 <button
                   type="button"
-                  onClick={() => setActivePage('dreamglow')}
+                  onClick={() => setActivePage('chat_bubbles')}
                   className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[#18181c] hover:bg-[#222228] border border-white/15 hover:border-white/30 transition-all cursor-pointer group text-left"
                 >
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-fuchsia-500/20 border border-fuchsia-400/40 text-fuchsia-300 flex items-center justify-center shrink-0">
+                    <div className="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-300 flex items-center justify-center shrink-0">
                       <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z" />
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                       </svg>
                     </div>
                     <div>
-                      <p className="text-xs font-semibold text-white">Dream Glow Settings</p>
-                      <p className="text-[11px] text-zinc-400 capitalize">
-                        {(settings.dreamglow?.motifMode || 'auto').replace('_', ' ')} • {(settings.dreamglow?.paletteTheme || 'y2k_dream').replace('_', ' ')}
+                      <p className="text-xs font-semibold text-white">Chat Bubbles Settings</p>
+                      <p className="text-[11px] text-zinc-400">
+                        {(settings.chatBubbles?.theme || 'imessage_light').replace('_', ' ')} • {settings.chatBubbles?.visibleMessages ?? 6} msgs
                       </p>
                     </div>
                   </div>
@@ -2107,6 +2107,7 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
                     { key: 'showDesktopIcons', label: 'Show Desktop Icons' },
                     { key: 'showTaskbar', label: 'Show Start Menu & Taskbar' },
                     { key: 'showSticker', label: 'Show Corner Sticker' },
+                    { key: 'showEmojis', label: 'Show Lyric Emojis (Pixelated)' },
                     { key: 'showMyujikuLogo', label: 'Show MyuJiku Logo' },
                     { key: 'showNowPlayingCard', label: 'Show Now Playing Card' },
                     { key: 'showTransportBar', label: 'Show Transport Controls' },
@@ -2250,6 +2251,7 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
                     { key: 'showParticles', label: 'Floating Glow Particles' },
                     { key: 'cameraMotion', label: 'Subtle Camera Motion' },
                     { key: 'showTrackInfo', label: 'Show Song Title & Artist' },
+                    { key: 'showEmojis', label: 'Show Lyric Emojis (Glowing)' },
                   ] as const).map((item) => (
                     <label
                       key={item.key}
@@ -2471,6 +2473,7 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
                     { key: 'showArtwork', label: 'Show Corner Cover Art' },
                     { key: 'lcdGrid', label: 'Pixel LCD Dot-Matrix Grid' },
                     { key: 'showSoftKeys', label: 'Show Bottom Soft Keys (menu / clear)' },
+                    { key: 'showEmojis', label: 'Show Lyric Emojis (Pixelated LCD)' },
                     { key: 'shakeEnabled', label: 'Screen Shake' },
                     { key: 'shakeBeatSync', label: 'Beat-Sync Shake' },
                     { key: 'waveEnabled', label: 'Wave Motion' },
@@ -2717,6 +2720,7 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
                     { key: 'showCopies', label: 'Show Surrounding Ring Copies' },
                     { key: 'spinTransition', label: 'Spin Cut Between Lines' },
                     { key: 'filmGrain', label: 'Soft Film Grain' },
+                    { key: 'showEmojis', label: 'Show Lyric Emojis (Spherical)' },
                   ] as const).map((item) => (
                     <label
                       key={item.key}
@@ -2737,109 +2741,135 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
           })()}
 
           {/* ============================================================== */}
-          {/* DREAM GLOW STYLE CUSTOMIZATION SUBMENU                         */}
+          {/* CHAT BUBBLES STYLE CUSTOMIZATION SUBMENU                       */}
           {/* ============================================================== */}
-          {activePage === 'dreamglow' && (() => {
-            const dg = settings.dreamglow || DEFAULT_DREAMGLOW_SETTINGS;
-            const updateDg = (partial: Partial<DreamGlowStyleSettings>) =>
-              updateSettings({ dreamglow: { ...dg, ...partial } });
+          {activePage === 'chat_bubbles' && (() => {
+            const cb = settings.chatBubbles || DEFAULT_CHAT_BUBBLES_SETTINGS;
+            const updateCb = (partial: Partial<ChatBubblesStyleSettings>) =>
+              updateSettings({ chatBubbles: { ...cb, ...partial } });
 
             return (
               <div className="space-y-3.5 animate-in fade-in duration-150">
-                {renderSubmenuHeader('Dream Glow Settings', () =>
-                  updateSettings({ dreamglow: { ...DEFAULT_DREAMGLOW_SETTINGS } })
+                {renderSubmenuHeader('Chat Bubbles Settings', () =>
+                  updateSettings({ chatBubbles: { ...DEFAULT_CHAT_BUBBLES_SETTINGS } })
                 )}
 
                 <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
-                    Visual Motif
-                  </span>
-                  <select
-                    value={dg.motifMode || 'auto'}
-                    onChange={(e) => updateDg({ motifMode: e.target.value as DreamGlowMotif })}
-                    className="w-full px-2.5 py-1.5 rounded-xl bg-[#18181c] border border-[#26262e] text-xs text-white"
-                  >
-                    <option value="auto">Auto Cycle (All Scenes)</option>
-                    <option value="glow_text">Glowing Neon Text</option>
-                    <option value="cross_axis">Cross-Axis Hero + Vertical</option>
-                    <option value="orbit_ring">Orbiting Word Ring</option>
-                    <option value="eye_lens">Eye Lens Aperture</option>
-                    <option value="wave_ribbon">Wave Ribbon</option>
-                    <option value="imessage_chat">Chat Bubbles</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
-                    Gradient Palette
-                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Chat App Theme</span>
                   <div className="grid grid-cols-2 gap-1 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
                     {([
-                      { id: 'y2k_dream', label: 'Y2K Dream' },
-                      { id: 'midnight_neon', label: 'Midnight Neon' },
-                      { id: 'pastel_pop', label: 'Pastel Pop' },
-                      { id: 'cover', label: 'Cover Art' },
-                    ] as const).map((pm) => (
+                      { id: 'instagram', label: 'Instagram DM' },
+                      { id: 'whatsapp', label: 'WhatsApp' },
+                      { id: 'snapchat', label: 'Snapchat' },
+                      { id: 'messenger', label: 'Messenger' },
+                      { id: 'imessage_light', label: 'iMessage Light' },
+                      { id: 'imessage_dark', label: 'iMessage Dark' },
+                      { id: 'discord_dark', label: 'Discord Dark' },
+                    ] as { id: ChatPlatformTheme; label: string }[]).map((t) => (
                       <button
-                        key={pm.id}
+                        key={t.id}
                         type="button"
-                        onClick={() => updateDg({ paletteTheme: pm.id })}
+                        onClick={() => updateCb({ theme: t.id })}
                         className={`py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
-                          (dg.paletteTheme || 'y2k_dream') === pm.id ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                          (cb.theme || 'instagram') === t.id ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
                         }`}
                       >
-                        {pm.label}
+                        {t.label}
                       </button>
                     ))}
                   </div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-[#18181c] border border-[#26262e] space-y-2.5 text-xs">
-                  <div>
-                    <div className="flex justify-between mb-1">
-                      <span className="text-zinc-300">Neon Glow Intensity</span>
-                      <span className="font-mono text-zinc-200">{dg.glowIntensity ?? 75}%</span>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Shape</span>
+                    <div className="grid grid-cols-3 gap-0.5 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                      {(['rounded', 'pill', 'sharp'] as const).map((sh) => (
+                        <button
+                          key={sh}
+                          type="button"
+                          onClick={() => updateCb({ bubbleShape: sh })}
+                          className={`py-1 rounded text-[10px] font-semibold capitalize cursor-pointer ${
+                            (cb.bubbleShape || 'rounded') === sh ? 'bg-white text-black' : 'text-zinc-400'
+                          }`}
+                        >
+                          {sh}
+                        </button>
+                      ))}
                     </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={dg.glowIntensity ?? 75}
-                      onChange={(e) => updateDg({ glowIntensity: parseInt(e.target.value, 10) })}
-                      className="w-full h-1 bg-[#252528] rounded-lg appearance-none cursor-pointer accent-white"
-                    />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Messages</span>
+                    <div className="grid grid-cols-3 gap-0.5 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
+                      {([4, 6, 8] as const).map((cnt) => (
+                        <button
+                          key={cnt}
+                          type="button"
+                          onClick={() => updateCb({ visibleMessages: cnt })}
+                          className={`py-1 rounded text-[10px] font-semibold cursor-pointer ${
+                            (cb.visibleMessages ?? 6) === cnt ? 'bg-white text-black' : 'text-zinc-400'
+                          }`}
+                        >
+                          {cnt}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
                 <div className="space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
-                    Letter Case
-                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">Turn Pattern</span>
                   <div className="grid grid-cols-2 gap-1 bg-[#18181c] p-1 rounded-xl border border-[#26262e]">
                     {([
-                      { id: 'lowercase', label: 'lowercase' },
-                      { id: 'as_written', label: 'As Written' },
-                    ] as const).map((c) => (
+                      { id: 'alternate', label: 'Every Line' },
+                      { id: 'every_two', label: 'Every 2 Lines' },
+                    ] as const).map((tp) => (
                       <button
-                        key={c.id}
+                        key={tp.id}
                         type="button"
-                        onClick={() => updateDg({ letterCase: c.id })}
+                        onClick={() => updateCb({ turnPattern: tp.id })}
                         className={`py-1.5 rounded-lg text-[11px] font-semibold cursor-pointer ${
-                          (dg.letterCase || 'lowercase') === c.id ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                          (cb.turnPattern || 'alternate') === tp.id ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
                         }`}
                       >
-                        {c.label}
+                        {tp.label}
                       </button>
                     ))}
                   </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-[#18181c] border border-[#26262e] grid grid-cols-2 gap-2 text-xs">
+                  <label className="space-y-1">
+                    <span className="text-[10px] text-zinc-400 block">Left Sender</span>
+                    <input
+                      type="text"
+                      maxLength={18}
+                      placeholder="MyuJiku"
+                      value={cb.leftName || ''}
+                      onChange={(e) => updateCb({ leftName: e.target.value })}
+                      className="w-full px-2 py-1 rounded bg-[#111115] border border-[#2c2c34] text-xs text-white"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[10px] text-zinc-400 block">Right Sender</span>
+                    <input
+                      type="text"
+                      maxLength={18}
+                      placeholder="Discord / Account"
+                      value={cb.rightName || ''}
+                      onChange={(e) => updateCb({ rightName: e.target.value })}
+                      className="w-full px-2 py-1 rounded bg-[#111115] border border-[#2c2c34] text-xs text-white"
+                    />
+                  </label>
                 </div>
 
                 <div className="space-y-1.5">
                   {([
-                    { key: 'chromaticEcho', label: 'Chromatic RGB Text Echo' },
-                    { key: 'showStars', label: 'Starry Background Specks' },
-                    { key: 'kineticMotion', label: 'Beat Pulse & Orbit Motion' },
+                    { key: 'showHeader', label: 'Show Chat Header' },
+                    { key: 'showReactions', label: 'Show Emoji Reactions' },
+                    { key: 'showEmojis', label: 'Show Inline Lyric Emojis' },
+                    { key: 'showTypingIndicator', label: 'Show Typing Indicator (...)' },
+                    { key: 'showTimestamps', label: 'Show Sender & Timestamps' },
                   ] as const).map((item) => (
                     <label
                       key={item.key}
@@ -2848,8 +2878,8 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
                       <span className="text-white font-semibold">{item.label}</span>
                       <input
                         type="checkbox"
-                        checked={Boolean(dg[item.key])}
-                        onChange={(e) => updateDg({ [item.key]: e.target.checked })}
+                        checked={Boolean(cb[item.key])}
+                        onChange={(e) => updateCb({ [item.key]: e.target.checked })}
                         className="w-4 h-4 rounded bg-[#202020] border-zinc-600 cursor-pointer accent-white"
                       />
                     </label>
@@ -3005,6 +3035,7 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
                     { key: 'miniCaption', label: 'Mini Caption Overlay' },
                     { key: 'beatSync', label: 'Beat Sync Micro-Shake' },
                     { key: 'coverArtInScenes', label: 'Cover Art in Scenes' },
+                    { key: 'showEmojis', label: 'Show Lyric Emojis (Scene-Matched)' },
                   ] as const).map((item) => (
                     <label
                       key={item.key}

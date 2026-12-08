@@ -9,6 +9,7 @@ import {
   Windows98StyleSettings,
 } from '@/lib/lyrics/settings';
 import { usePlayback } from '@/context/PlaybackContext';
+import { findEmojisInText, StyledLyricEmoji } from '@/components/lyrics/visuals/StyledLyricEmoji';
 
 export const WINDOWS98_STICKERS = [
   '/lyrics/windows98/sticker-1.png',
@@ -581,6 +582,13 @@ export default function Windows98Stage({
                   {isInstrumental
                     ? 'Instrumental'
                     : visibleText || (lines.length === 0 ? 'Waiting for lyrics...' : '')}
+                  {!isInstrumental && win98Settings.showEmojis !== false && visibleText && (
+                    <span className="inline-flex items-center gap-1 ml-2 align-middle">
+                      {findEmojisInText(visibleText, 2).map((em) => (
+                        <StyledLyricEmoji key={em} emoji={em} variant="pixel_color" sizePx={22} />
+                      ))}
+                    </span>
+                  )}
                 </p>
               </div>
 
