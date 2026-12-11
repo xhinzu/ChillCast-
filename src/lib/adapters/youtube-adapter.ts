@@ -49,6 +49,7 @@ export class YouTubeAdapter extends BasePlaybackAdapter {
   private isNoiseGateActive = false;
   private shouldPlayOnReady = false;
   private streamError = false;
+  private mirrorAttemptedForId: string | null = null;
 
   public hasRawAudioAccess(): boolean {
     return !this.streamError;
@@ -414,6 +415,32 @@ export class YouTubeAdapter extends BasePlaybackAdapter {
                 const recovered = await this.recoverWithDirectStream(targetVideoId);
                 if (recovered) {
                   return; // Successfully bypassed YouTube iframe restriction!
+                }
+
+                // Fallback 2: Search for an embeddable/playable mirror of the same song
+                if (this.mirrorAttemptedForId !== targetVideoId && this.currentTrack?.title) {
+                  this.mirrorAttemptedForId = targetVideoId;
+                  try {
+                    const cleanArtist =
+                      this.currentTrack.artist && !/^unknown/i.test(this.currentTrack.artist)
+                        ? this.currentTrack.artist.replace(/\s*-\s*topic$/i, '')
+                        : '';
+                    const q = `${this.currentTrack.title} ${cleanArtist} official audio`.trim();
+                    const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(q)}&mode=all`);
+                    if (res.ok) {
+                      const data = await res.json();
+                      const alt = (data.results || []).find(
+                        (r: { id?: string }) => r?.id && r.id !== targetVideoId
+                      );
+                      if (alt?.id) {
+                        console.info(`[YouTubeAdapter] Switching unplayable ${targetVideoId} -> playable mirror ${alt.id}`);
+                        this.currentVideoId = alt.id;
+                        this.player?.loadVideoById?.({ videoId: alt.id, startSeconds: 0 });
+                        this.loadStreamForVideo(alt.id);
+                        return;
+                      }
+                    }
+                  } catch {}
                 }
               }
             }

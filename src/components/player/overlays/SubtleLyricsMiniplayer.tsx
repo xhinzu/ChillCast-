@@ -160,3 +160,4 @@ export default function SubtleLyricsMiniplayer({ onClose }: SubtleLyricsMiniplay
     </div>
   );
 }
+

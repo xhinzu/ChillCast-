@@ -119,6 +119,7 @@ export default function SpotifyMainContent({
 
   // YouTube Search States (Main Search)
   const [searchResults, setSearchResults] = useState<YouTubeSearchResult[]>([]);
+  const [searchSortMode, setSearchSortMode] = useState<'smart' | 'all'>('smart');
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [addedToast, setAddedToast] = useState<string | null>(null);
@@ -175,7 +176,7 @@ export default function SpotifyMainContent({
     setIsSearching(true);
     setSearchError(null);
     const timeout = setTimeout(() => {
-      fetch(`/api/youtube/search?q=${encodeURIComponent(searchQuery.trim())}`)
+      fetch(`/api/youtube/search?q=${encodeURIComponent(searchQuery.trim())}&mode=${searchSortMode}`)
         .then((res) => res.json())
         .then((data) => {
           if (Array.isArray(data.results)) {
@@ -201,7 +202,7 @@ export default function SpotifyMainContent({
     }, 400);
 
     return () => clearTimeout(timeout);
-  }, [searchQuery]);
+  }, [searchQuery, searchSortMode]);
 
   // Debounced In-Playlist Search Query
   useEffect(() => {
@@ -847,13 +848,41 @@ export default function SpotifyMainContent({
                 </p>
               </div>
 
-              <div className="flex items-center gap-3 self-end sm:self-auto">
+              <div className="flex items-center gap-3 self-end sm:self-auto flex-wrap">
                 {isSearching && (
                   <div className="flex items-center gap-2 text-xs text-white/80 font-medium">
                     <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     <span className="hidden sm:inline">Searching songs...</span>
                   </div>
                 )}
+
+                {/* Search Filter Mode: Smart Sort (default) vs Show All Results */}
+                <div className="flex items-center bg-[#1c1c1c] p-1 rounded-xl border border-[#2a2a2a]">
+                  <button
+                    type="button"
+                    onClick={() => setSearchSortMode('smart')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      searchSortMode === 'smart'
+                        ? 'bg-white text-black shadow-sm'
+                        : 'text-[#888888] hover:text-white'
+                    }`}
+                    title="Deduplicate identical songs and show official cover art"
+                  >
+                    Smart Sort
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSearchSortMode('all')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                      searchSortMode === 'all'
+                        ? 'bg-white text-black shadow-sm'
+                        : 'text-[#888888] hover:text-white'
+                    }`}
+                    title="Show all raw YouTube results including duplicates"
+                  >
+                    Show All
+                  </button>
+                </div>
 
                 {/* View switcher buttons: List / Grid */}
                 {setSearchViewMode && (

@@ -1,5 +1,6 @@
 import { TrackInfo } from '@/types/playback';
 import { getTrackKey, type TrackHistoryRecord, type TransitionRecord } from '@/lib/playback/listening-history';
+import { normalizeCoreTitle } from '@/lib/playback/autoplay';
 
 /**
  * Tunable scoring weights for Smart Shuffle & Familiar Picks.
@@ -184,8 +185,12 @@ export function selectSmartPicks(input: SelectSmartPicksInput): SmartPickResult[
     }
   }
 
-  // Deduplicate candidates by track id & exclude current, recent, queued, and session-removed
+  // Deduplicate candidates by track id AND normalized core title (prevents same song from another channel)
   const seenIds = new Set<string>();
+  const seenTitles = new Set<string>();
+  const currentCoreTitle = normalizeCoreTitle(currentTrack.title, currentTrack.artist);
+  if (currentCoreTitle) seenTitles.add(currentCoreTitle);
+
   const filtered: SmartPickCandidate[] = [];
   for (const cand of candidates) {
     const id = cand.track?.id;
@@ -194,7 +199,12 @@ export function selectSmartPicks(input: SelectSmartPicksInput): SmartPickResult[
     if (recentTrackIds.has(id)) continue;
     if (queueTrackIds.has(id)) continue;
     if (sessionRemovedIds.has(id)) continue;
+
+    const coreTitle = normalizeCoreTitle(cand.track.title, cand.track.artist);
+    if (coreTitle && seenTitles.has(coreTitle)) continue;
+
     seenIds.add(id);
+    if (coreTitle) seenTitles.add(coreTitle);
     filtered.push(cand);
   }
 

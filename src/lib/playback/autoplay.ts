@@ -62,7 +62,40 @@ export function isExcludedTitle(title: string): boolean {
  * Normalizes artist name for comparison
  */
 export function normalizeArtist(artist: string): string {
-  return artist.toLowerCase().replace(/[^a-z0-9]/g, '').trim();
+  return artist
+    .toLowerCase()
+    .replace(/\s*-\s*topic$/i, '')
+    .replace(/\s*(vevo|official)$/i, '')
+    .replace(/[^a-z0-9]/g, '')
+    .trim();
+}
+
+/**
+ * Normalizes a track title into its core song name so re-uploads of the
+ * exact same song across different YouTube channels are detected as duplicates.
+ */
+export function normalizeCoreTitle(title: string, artist?: string): string {
+  let t = (title || '').toLowerCase();
+  // Remove common YouTube upload suffixes/tags
+  t = t
+    .replace(/\([^)]*(official|audio|video|lyric|lyrics|visualizer|hd|4k|hq|mv|music video|explicit|clean|topic)[^)]*\)/gi, ' ')
+    .replace(/\[[^\]]*(official|audio|video|lyric|lyrics|visualizer|hd|4k|hq|mv|music video|explicit|clean|topic)[^\]]*\]/gi, ' ')
+    .replace(/\b(ft\.?|feat\.?|featuring)\b.*$/i, ' ')
+    .replace(/\b(official\s+(music\s+)?(video|audio)|lyric\s+video|lyrics|visualizer|provided\s+to\s+youtube)\b/gi, ' ');
+
+  // If formatted as "Artist - Song Title", strip leading artist prefix when known or clearly separated
+  if (t.includes(' - ')) {
+    const parts = t.split(' - ');
+    if (parts.length >= 2) {
+      const left = parts[0].replace(/[^a-z0-9]/g, '');
+      const artNorm = artist ? normalizeArtist(artist) : '';
+      if (!artNorm || left.includes(artNorm) || artNorm.includes(left) || parts[0].trim().length <= 28) {
+        t = parts.slice(1).join(' ');
+      }
+    }
+  }
+
+  return t.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 /**
@@ -71,9 +104,11 @@ export function normalizeArtist(artist: string): string {
 export function filterCandidates(
   candidates: AutoplayCandidate[],
   historyTrackIds: Set<string>,
-  recentArtists: string[]
+  recentArtists: string[],
+  excludeTitles: Set<string> = new Set()
 ): AutoplayCandidate[] {
   const filtered: AutoplayCandidate[] = [];
+  const seenCoreTitles = new Set<string>(excludeTitles);
 
   // Count occurrences of the most recent artist
   const lastArtist = recentArtists.length > 0 ? normalizeArtist(recentArtists[recentArtists.length - 1]) : '';
@@ -98,12 +133,17 @@ export function filterCandidates(
     // 3. Excluded title filter
     if (isExcludedTitle(item.title)) continue;
 
-    // 4. Consecutive artist check (no more than 2 in a row by same artist)
+    // 4. Deduplicate by core song title (prevents playing same song from another channel)
+    const coreTitle = normalizeCoreTitle(item.title, item.artist);
+    if (coreTitle && seenCoreTitles.has(coreTitle)) continue;
+
+    // 5. Consecutive artist check (no more than 2 in a row by same artist)
     const norm = normalizeArtist(item.artist || '');
     if (norm && norm === lastArtist && consecutiveSameArtistCount >= 2) {
       continue;
     }
 
+    if (coreTitle) seenCoreTitles.add(coreTitle);
     filtered.push(item);
   }
 
@@ -173,19 +213,26 @@ export async function resolveNextAutoplayTrack(
   // Autoplay is strictly disabled in Listen Together rooms
   if (isInRoom) return null;
 
-  // 1. Try YouTube Search for similar music (with broader fallback query)
+  // 1. Try YouTube Search for genuinely different similar songs (never "<artist> <title>" which returns re-uploads)
   const cleanArtist =
     currentTrack.artist && !/^unknown/i.test(currentTrack.artist.trim())
-      ? currentTrack.artist.trim()
+      ? currentTrack.artist.replace(/\s*-\s*topic$/i, '').trim()
       : '';
-  const queries = [
-    `${cleanArtist} ${currentTrack.title} similar music`.trim(),
-    cleanArtist ? `${cleanArtist} songs mix` : `${currentTrack.title} music`,
-  ];
+  const currentCoreTitle = normalizeCoreTitle(currentTrack.title, cleanArtist);
+  const excludeTitles = new Set<string>();
+  if (currentCoreTitle) excludeTitles.add(currentCoreTitle);
+
+  const queries = cleanArtist
+    ? [
+        `${cleanArtist} top songs audio`,
+        `songs like ${currentCoreTitle || currentTrack.title} ${cleanArtist}`,
+        `artists similar to ${cleanArtist} music`,
+      ]
+    : [`chill music mix similar to ${currentCoreTitle || currentTrack.title}`];
 
   for (const query of queries) {
     try {
-      const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(query)}`);
+      const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(query)}&mode=smart`);
       if (!res.ok) continue;
       const data = await res.json();
       const results: { id: string; title: string; channel: string; duration?: string; thumbnail?: string }[] = data.results || [];
@@ -207,7 +254,7 @@ export async function resolveNextAutoplayTrack(
         };
       });
 
-      const valid = filterCandidates(candidates, historyTrackIds, recentArtists);
+      const valid = filterCandidates(candidates, historyTrackIds, recentArtists, excludeTitles);
       if (valid.length > 0) {
         const selected = valid[Math.floor(Math.random() * Math.min(3, valid.length))];
         return {

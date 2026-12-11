@@ -4,6 +4,104 @@ import { execFile } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 
+const coverArtCache = new Map<string, string | null>();
+
+function normalizeSearchCoreTitle(title: string, channel?: string): string {
+  let t = (title || '').toLowerCase();
+  t = t
+    .replace(/\([^)]*(official|audio|video|lyric|lyrics|visualizer|hd|4k|hq|mv|music video|explicit|clean|topic)[^)]*\)/gi, ' ')
+    .replace(/\[[^\]]*(official|audio|video|lyric|lyrics|visualizer|hd|4k|hq|mv|music video|explicit|clean|topic)[^\]]*\]/gi, ' ')
+    .replace(/\b(ft\.?|feat\.?|featuring)\b.*$/i, ' ')
+    .replace(/\b(official\s+(music\s+)?(video|audio)|lyric\s+video|lyrics|visualizer|provided\s+to\s+youtube)\b/gi, ' ');
+
+  if (t.includes(' - ')) {
+    const parts = t.split(' - ');
+    if (parts.length >= 2) {
+      const left = parts[0].replace(/[^a-z0-9]/g, '');
+      const chNorm = (channel || '').toLowerCase().replace(/\s*-\s*topic$/i, '').replace(/[^a-z0-9]/g, '');
+      if (!chNorm || left.includes(chNorm) || chNorm.includes(left) || parts[0].trim().length <= 28) {
+        t = parts.slice(1).join(' ');
+      }
+    }
+  }
+  return t.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function scoreTrackAuthority(item: YouTubeSearchResult): number {
+  let score = 0;
+  const title = item.title.toLowerCase();
+  const ch = item.channel.toLowerCase();
+  if (ch.endsWith('- topic')) score += 45;
+  if (ch.includes('vevo') || ch.includes('official')) score += 25;
+  if (title.includes('official audio') || title.includes('audio')) score += 18;
+  if (title.includes('official video') || title.includes('official music video')) score += 12;
+  if (title.includes('lyric') || title.includes('lyrics')) score -= 6;
+  if (title.includes('slowed') || title.includes('reverb') || title.includes('nightcore')) score -= 20;
+  return score;
+}
+
+async function fetchOriginalCoverArt(title: string, channel: string): Promise<string | null> {
+  const core = normalizeSearchCoreTitle(title, channel);
+  const cleanChannel = channel.replace(/\s*-\s*topic$/i, '').replace(/\s*(vevo|official)$/i, '').trim();
+  const term = `${core} ${cleanChannel}`.trim();
+  if (!term) return null;
+
+  if (coverArtCache.has(term)) {
+    return coverArtCache.get(term) ?? null;
+  }
+
+  try {
+    const res = await fetch(
+      `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=1`,
+      { signal: AbortSignal.timeout(1100) }
+    );
+    if (!res.ok) {
+      coverArtCache.set(term, null);
+      return null;
+    }
+    const data = (await res.json()) as {
+      results?: Array<{ artworkUrl100?: string; trackName?: string }>;
+    };
+    const art = data.results?.[0]?.artworkUrl100;
+    const hiRes = art ? art.replace('100x100bb', '600x600bb') : null;
+    coverArtCache.set(term, hiRes);
+    return hiRes;
+  } catch {
+    return null;
+  }
+}
+
+async function smartSortAndEnrich(rawResults: YouTubeSearchResult[]): Promise<YouTubeSearchResult[]> {
+  // 1. Group by normalized core title and keep the highest-authority result per song
+  const bestBySong = new Map<string, { item: YouTubeSearchResult; score: number }>();
+  const orderedKeys: string[] = [];
+
+  for (const item of rawResults) {
+    const key = normalizeSearchCoreTitle(item.title, item.channel) || item.id;
+    const score = scoreTrackAuthority(item);
+    const existing = bestBySong.get(key);
+    if (!existing) {
+      bestBySong.set(key, { item, score });
+      orderedKeys.push(key);
+    } else if (score > existing.score) {
+      bestBySong.set(key, { item, score });
+    }
+  }
+
+  const deduped = orderedKeys.map((k) => bestBySong.get(k)!.item);
+
+  // 2. Enrich top 10 results with original square cover art in parallel
+  const top = deduped.slice(0, 10);
+  const enrichedTop = await Promise.all(
+    top.map(async (item) => {
+      const cover = await fetchOriginalCoverArt(item.title, item.channel);
+      return cover ? { ...item, thumbnail: cover } : item;
+    })
+  );
+
+  return [...enrichedTop, ...deduped.slice(10)];
+}
+
 export interface YouTubeSearchResult {
   id: string;
   title: string;
@@ -481,11 +579,13 @@ export async function GET(req: NextRequest) {
   }
 
   const rawQuery = query.trim();
+  const mode = searchParams.get('mode') === 'all' ? 'all' : 'smart';
+  const cacheKey = `${rawQuery}::${mode}`;
 
   // 1. Check in-memory/persistent search cache first (0ms latency, zero hits)
-  const cached = searchQueryCache.get(rawQuery);
+  const cached = searchQueryCache.get(cacheKey);
   if (cached && cached.length > 0) {
-    return NextResponse.json({ results: cached, fromCache: true });
+    return NextResponse.json({ results: cached, fromCache: true, mode });
   }
 
   // Music-targeted query refinement
@@ -556,8 +656,9 @@ export async function GET(req: NextRequest) {
 
   // Cache successful results
   if (results.length > 0) {
-    searchQueryCache.set(rawQuery, results);
-    return NextResponse.json({ results, fromCache: false, source: sourceUsed });
+    const finalResults = mode === 'smart' ? await smartSortAndEnrich(results) : results;
+    searchQueryCache.set(cacheKey, finalResults);
+    return NextResponse.json({ results: finalResults, fromCache: false, source: sourceUsed, mode });
   }
 
   // If all strategies failed or returned 0 results

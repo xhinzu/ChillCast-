@@ -1,7 +1,7 @@
 import { TrackInfo } from '@/types/playback';
 import { getSavedPlaylists } from '@/lib/playlist-storage';
 import { getListeningHistory } from '@/lib/playback/listening-history';
-import { filterCandidates } from '@/lib/playback/autoplay';
+import { filterCandidates, normalizeCoreTitle } from '@/lib/playback/autoplay';
 import type { SmartPickCandidate } from '@/lib/smartPicks';
 
 export function buildLocalSmartCandidates(): SmartPickCandidate[] {
@@ -71,10 +71,15 @@ export async function fetchNewSuggestionCandidates(
 ): Promise<SmartPickCandidate[]> {
   if (typeof fetch === 'undefined' || !seedTrack?.title) return [];
   try {
-    const q = seedTrack.artist
-      ? `${seedTrack.artist} similar songs`
-      : `${seedTrack.title} audio`;
-    const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(q)}`);
+    const cleanArtist =
+      seedTrack.artist && !/^unknown/i.test(seedTrack.artist.trim())
+        ? seedTrack.artist.replace(/\s*-\s*topic$/i, '').trim()
+        : '';
+    const seedCore = normalizeCoreTitle(seedTrack.title, cleanArtist);
+    const q = cleanArtist
+      ? `artists similar to ${cleanArtist} songs`
+      : `${seedCore || seedTrack.title} vibe mix audio`;
+    const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(q)}&mode=smart`);
     if (!res.ok) return [];
     const data = await res.json();
     const items = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
@@ -96,7 +101,11 @@ export async function fetchNewSuggestionCandidates(
       duration: item.durationSec || item.duration || 210,
     })).filter((x: { id: string }) => Boolean(x.id));
 
-    const filtered = filterCandidates(mapped, recentTrackIds, recentArtists);
+    const excludeTitles = new Set<string>();
+    const seedCore2 = normalizeCoreTitle(seedTrack.title, seedTrack.artist);
+    if (seedCore2) excludeTitles.add(seedCore2);
+
+    const filtered = filterCandidates(mapped, recentTrackIds, recentArtists, excludeTitles);
     return filtered.slice(0, 6).map((c) => ({
       track: {
         id: c.id,
