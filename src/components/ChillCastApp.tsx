@@ -55,12 +55,14 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
   useEffect(() => {
     if (typeof document === 'undefined' || !isTauri()) return;
     if (showMiniplayer) {
-      document.documentElement.style.background = 'transparent';
-      document.body.style.background = 'transparent';
+      document.documentElement.classList.add('miniplayer-transparent');
+      document.documentElement.style.setProperty('background', 'transparent', 'important');
+      document.body.style.setProperty('background', 'transparent', 'important');
       toggleDesktopMiniplayer(true, miniplayerStyle).catch(() => {});
     } else {
-      document.documentElement.style.background = '';
-      document.body.style.background = '';
+      document.documentElement.classList.remove('miniplayer-transparent');
+      document.documentElement.style.removeProperty('background');
+      document.body.style.removeProperty('background');
     }
   }, [showMiniplayer, miniplayerStyle]);
   const showMiniplayerRef = useRef<boolean>(false);

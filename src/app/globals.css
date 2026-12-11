@@ -217,6 +217,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+html.miniplayer-transparent,
+html.miniplayer-transparent body {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
 /* Electron & WebView2 Window Dragging Rules */
 .titlebar-drag {
   -webkit-app-region: drag;

@@ -223,6 +223,7 @@ fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>)
             let _ = w.set_decorations(false);
             let _ = w.set_shadow(mode == "normal");
             let _ = w.set_always_on_top(true);
+            let _ = w.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
             let _ = w.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(120.0, 90.0))));
             let _ = w.set_size(tauri::Size::Logical(tauri::LogicalSize::new(win_w, win_h)));
 
@@ -242,6 +243,7 @@ fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>)
             let _ = w.set_focus();
         } else {
             let _ = w.set_always_on_top(false);
+            let _ = w.set_background_color(Some(tauri::window::Color(10, 10, 12, 255)));
             let _ = w.set_decorations(true);
             let _ = w.set_shadow(true);
             let _ = w.set_resizable(true);
@@ -688,6 +690,7 @@ pub fn run() {
                 .min_inner_size(320.0, 180.0)
                 .resizable(true)
                 .transparent(true)
+                .background_color(tauri::window::Color(0, 0, 0, 0))
                 .drag_and_drop(false)
                 .devtools(true)
                 .additional_browser_args(
