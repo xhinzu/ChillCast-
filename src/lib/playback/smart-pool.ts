@@ -71,14 +71,52 @@ export async function fetchNewSuggestionCandidates(
 ): Promise<SmartPickCandidate[]> {
   if (typeof fetch === 'undefined' || !seedTrack?.title) return [];
   try {
+    const excludeTitles = new Set<string>();
+    const seedCore2 = normalizeCoreTitle(seedTrack.title, seedTrack.artist);
+    if (seedCore2) excludeTitles.add(seedCore2);
+
+    // 1. Primary: YouTube Radio Mix (RD<videoId>) for sonically similar songs
+    if (seedTrack.id && /^[a-zA-Z0-9_-]{6,15}$/.test(seedTrack.id)) {
+      const radioRes = await fetch(`/api/autoplay/similar?videoId=${encodeURIComponent(seedTrack.id)}`);
+      if (radioRes.ok) {
+        const radioData = await radioRes.json();
+        const radioItems: Array<{ id?: string; title?: string; channel?: string; durationSec?: number; thumbnail?: string }> =
+          radioData.results || [];
+        const mappedRadio = radioItems
+          .filter((x) => Boolean(x.id && x.title))
+          .map((x) => ({
+            id: x.id!,
+            title: x.title!,
+            artist: x.channel || 'YouTube Artist',
+            artworkUrl: x.thumbnail,
+            duration: x.durationSec || 210,
+          }));
+        const filteredRadio = filterCandidates(mappedRadio, recentTrackIds, recentArtists, excludeTitles);
+        if (filteredRadio.length > 0) {
+          return filteredRadio.slice(0, 8).map((c) => ({
+            track: {
+              id: c.id,
+              title: c.title,
+              artist: c.artist,
+              artworkUrl: c.artworkUrl,
+              duration: c.duration || 210,
+              source: 'youtube',
+            },
+            isLiked: false,
+            inPlaylist: false,
+            isNewSuggestion: true,
+          }));
+        }
+      }
+    }
+
     const cleanArtist =
       seedTrack.artist && !/^unknown/i.test(seedTrack.artist.trim())
         ? seedTrack.artist.replace(/\s*-\s*topic$/i, '').trim()
         : '';
-    const seedCore = normalizeCoreTitle(seedTrack.title, cleanArtist);
     const q = cleanArtist
       ? `artists similar to ${cleanArtist} songs`
-      : `${seedCore || seedTrack.title} vibe mix audio`;
+      : `chill music mix audio`;
     const res = await fetch(`/api/youtube/search?q=${encodeURIComponent(q)}&mode=smart`);
     if (!res.ok) return [];
     const data = await res.json();
@@ -100,10 +138,6 @@ export async function fetchNewSuggestionCandidates(
       artworkUrl: item.thumbnail || item.artworkUrl,
       duration: item.durationSec || item.duration || 210,
     })).filter((x: { id: string }) => Boolean(x.id));
-
-    const excludeTitles = new Set<string>();
-    const seedCore2 = normalizeCoreTitle(seedTrack.title, seedTrack.artist);
-    if (seedCore2) excludeTitles.add(seedCore2);
 
     const filtered = filterCandidates(mapped, recentTrackIds, recentArtists, excludeTitles);
     return filtered.slice(0, 6).map((c) => ({

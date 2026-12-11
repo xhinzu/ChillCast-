@@ -222,13 +222,51 @@ export async function resolveNextAutoplayTrack(
   const excludeTitles = new Set<string>();
   if (currentCoreTitle) excludeTitles.add(currentCoreTitle);
 
+  // 1. Primary: YouTube Music Radio Mix (RD<videoId>) for genuinely audio-similar songs
+  if (currentTrack.id && /^[a-zA-Z0-9_-]{6,15}$/.test(currentTrack.id)) {
+    try {
+      const radioRes = await fetch(`/api/autoplay/similar?videoId=${encodeURIComponent(currentTrack.id)}`);
+      if (radioRes.ok) {
+        const radioData = await radioRes.json();
+        const radioItems: { id: string; title: string; channel: string; durationSec?: number; thumbnail?: string }[] =
+          radioData.results || [];
+        const radioCands: AutoplayCandidate[] = radioItems.map((r) => ({
+          id: r.id,
+          title: r.title,
+          artist: r.channel,
+          duration: r.durationSec || 210,
+          thumbnail: r.thumbnail,
+          artworkUrl: r.thumbnail,
+        }));
+        const validRadio = filterCandidates(radioCands, historyTrackIds, recentArtists, excludeTitles);
+        if (validRadio.length > 0) {
+          const selected = validRadio[Math.floor(Math.random() * Math.min(4, validRadio.length))];
+          return {
+            track: {
+              id: selected.id,
+              title: selected.title,
+              artist: selected.artist,
+              album: 'Similar Radio',
+              duration: selected.duration || 210,
+              source: 'youtube',
+              sourceUrl: `https://www.youtube.com/watch?v=${selected.id}`,
+              artworkUrl: selected.artworkUrl || selected.thumbnail || `https://i.ytimg.com/vi/${selected.id}/hqdefault.jpg`,
+            },
+            reason: `Sounds like ${currentTrack.title}`,
+          };
+        }
+      }
+    } catch {
+      // Fall through to secondary discovery
+    }
+  }
+
   const queries = cleanArtist
     ? [
-        `${cleanArtist} top songs audio`,
-        `songs like ${currentCoreTitle || currentTrack.title} ${cleanArtist}`,
-        `artists similar to ${cleanArtist} music`,
+        `${cleanArtist} hit songs audio`,
+        `artists similar to ${cleanArtist} songs`,
       ]
-    : [`chill music mix similar to ${currentCoreTitle || currentTrack.title}`];
+    : [`chill music mix`];
 
   for (const query of queries) {
     try {
@@ -296,6 +334,9 @@ export async function resolveAutoplayQueue(
   const results: AutoplayResult[] = [];
   const usedIds = new Set<string>(excludeIds);
   usedIds.add(currentTrack.id);
+  const usedTitles = new Set<string>();
+  const seedCore = normalizeCoreTitle(currentTrack.title, currentTrack.artist);
+  if (seedCore) usedTitles.add(seedCore);
 
   if (sourceMode === 'familiar' || sourceMode === 'mixed') {
     try {
@@ -329,8 +370,10 @@ export async function resolveAutoplayQueue(
       });
 
       for (const p of picks) {
-        if (!usedIds.has(p.track.id)) {
+        const core = normalizeCoreTitle(p.track.title, p.track.artist);
+        if (!usedIds.has(p.track.id) && (!core || !usedTitles.has(core))) {
           usedIds.add(p.track.id);
+          if (core) usedTitles.add(core);
           results.push({ track: p.track, reason: p.reason });
         }
       }
@@ -339,12 +382,57 @@ export async function resolveAutoplayQueue(
     }
   }
 
-  // Top up remaining slots via discovery if needed
+  // Top up remaining slots via YouTube Radio Mix (distinct audio-similar songs)
+  if (results.length < count && currentTrack.id && /^[a-zA-Z0-9_-]{6,15}$/.test(currentTrack.id)) {
+    try {
+      const radioRes = await fetch(`/api/autoplay/similar?videoId=${encodeURIComponent(currentTrack.id)}`);
+      if (radioRes.ok) {
+        const radioData = await radioRes.json();
+        const radioItems: { id: string; title: string; channel: string; durationSec?: number; thumbnail?: string }[] =
+          radioData.results || [];
+        const radioCands: AutoplayCandidate[] = radioItems.map((r) => ({
+          id: r.id,
+          title: r.title,
+          artist: r.channel,
+          duration: r.durationSec || 210,
+          thumbnail: r.thumbnail,
+          artworkUrl: r.thumbnail,
+        }));
+        const mergedHistory = new Set<string>([...historyTrackIds, ...usedIds]);
+        const validRadio = filterCandidates(radioCands, mergedHistory, recentArtists, usedTitles);
+        for (const item of validRadio) {
+          if (results.length >= count) break;
+          const core = normalizeCoreTitle(item.title, item.artist);
+          if (!usedIds.has(item.id) && (!core || !usedTitles.has(core))) {
+            usedIds.add(item.id);
+            if (core) usedTitles.add(core);
+            results.push({
+              track: {
+                id: item.id,
+                title: item.title,
+                artist: item.artist,
+                album: 'Similar Radio',
+                duration: item.duration || 210,
+                source: 'youtube',
+                sourceUrl: `https://www.youtube.com/watch?v=${item.id}`,
+                artworkUrl: item.artworkUrl || item.thumbnail || `https://i.ytimg.com/vi/${item.id}/hqdefault.jpg`,
+              },
+              reason: `Sounds like ${currentTrack.title}`,
+            });
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // Final fallback if still short
   if (results.length < count) {
     const mergedHistory = new Set<string>([...historyTrackIds, ...usedIds]);
     const fallback = await resolveNextAutoplayTrack(currentTrack, mergedHistory, recentArtists, isInRoom);
-    if (fallback && !usedIds.has(fallback.track.id)) {
+    const core = fallback ? normalizeCoreTitle(fallback.track.title, fallback.track.artist) : '';
+    if (fallback && !usedIds.has(fallback.track.id) && (!core || !usedTitles.has(core))) {
       usedIds.add(fallback.track.id);
+      if (core) usedTitles.add(core);
       results.push(fallback);
     }
   }
