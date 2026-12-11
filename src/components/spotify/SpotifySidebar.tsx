@@ -275,7 +275,7 @@ export default function SpotifySidebar({
             {(() => {
               const visiblePlaylists = [...savedPlaylists]
                 .filter((item) => {
-                  const isLiked = item.id === 'liked-songs' || (item as any).kind === 'liked' || item.title === 'Liked Songs';
+                  const isLiked = item.id === 'liked-songs' || (item as { kind?: string }).kind === 'liked' || item.title === 'Liked Songs';
                   if (isLiked) {
                     return Boolean(item.tracks && item.tracks.length > 0);
                   }

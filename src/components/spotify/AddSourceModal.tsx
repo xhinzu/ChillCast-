@@ -104,7 +104,7 @@ export default function AddSourceModal({
 
   useEffect(() => {
     if (isOpen) {
-      setSelectedMethod(initialMethod);
+      queueMicrotask(() => setSelectedMethod(initialMethod));
     }
   }, [isOpen, initialMethod]);
 

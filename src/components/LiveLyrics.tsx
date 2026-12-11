@@ -58,7 +58,7 @@ export default function LiveLyrics() {
               setLines(parseLrc(rawLrc));
             } else if (parsed.result.lines && parsed.result.lines.length > 0) {
               setLines(
-                parsed.result.lines.map((l: any, idx: number) => ({
+                parsed.result.lines.map((l: { start: number; text: string }, idx: number) => ({
                   id: idx + 1,
                   time: l.start,
                   text: l.text,

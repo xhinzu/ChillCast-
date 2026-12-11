@@ -31,8 +31,10 @@ export default function SpotifyLyricsView({ onClose }: { onClose: () => void }) 
 
   useEffect(() => {
     if (!currentTrack || !currentTrack.title) {
-      setLyricsData(null);
-      setLines([]);
+      queueMicrotask(() => {
+        setLyricsData(null);
+        setLines([]);
+      });
       return;
     }
 

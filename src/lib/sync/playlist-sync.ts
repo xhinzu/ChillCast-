@@ -40,7 +40,43 @@ export interface SyncedPlaylist {
   targetUrl?: string;
   icon?: string;
   coverUrl?: string;
-  tracks?: any[];
+  tracks?: LegacySyncedTrack[];
+}
+
+export interface LegacySyncedTrack {
+  id?: string;
+  sourceId?: string;
+  itemUuid?: string;
+  title?: string;
+  artist?: string;
+  duration?: string | number;
+  durationSec?: number;
+  thumbnail?: string;
+  artworkUrl?: string;
+  addedAt?: number;
+  source?: string;
+  sourceUrl?: string;
+}
+
+export interface LegacyPlaylistRecord {
+  id?: string;
+  syncId?: string;
+  kind?: string;
+  title?: string;
+  name?: string;
+  subtitle?: string;
+  type?: string;
+  targetUrl?: string;
+  icon?: string;
+  coverUrl?: string;
+  cover_url?: string;
+  description?: string;
+  updatedAt?: number;
+  createdAt?: number;
+  updated_at?: string;
+  created_at?: string;
+  tracks?: LegacySyncedTrack[];
+  items?: SyncedPlaylistItem[];
 }
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
@@ -205,7 +241,7 @@ export async function uploadCoverIfDataUrl(
 /**
  * Migrate legacy playlist objects to guarantee stable UUIDs and proper timestamps
  */
-export function migrateLocalPlaylists(rawPlaylists: any[]): SyncedPlaylist[] {
+export function migrateLocalPlaylists(rawPlaylists: LegacyPlaylistRecord[]): SyncedPlaylist[] {
   if (!Array.isArray(rawPlaylists)) return [];
 
   return rawPlaylists
@@ -214,16 +250,16 @@ export function migrateLocalPlaylists(rawPlaylists: any[]): SyncedPlaylist[] {
       const isLiked = p.id === 'liked-songs' || p.kind === 'liked' || p.title === 'Liked Songs' || p.name === 'Liked Songs';
       // If not a valid UUID format, compute deterministic stable UUID or preserve
       const isValidUUID = typeof p.id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.id);
-      const stableId = isValidUUID
-        ? p.id
+      const stableId: string = isValidUUID
+        ? String(p.id)
         : (isLiked ? '00000000-0000-4000-8000-000000000001' : (p.syncId || stringToUUID(String(p.id || 'playlist'))));
 
       const title = p.title || p.name || (isLiked ? 'Liked Songs' : 'My Playlist');
 
       // Retain or reconstitute tracks array (empty p.tracks is intentional, do not resurrect stale p.items)
-      const tracks: any[] = Array.isArray(p.tracks)
+      const tracks: LegacySyncedTrack[] = Array.isArray(p.tracks)
         ? p.tracks
-        : (p.items || []).map((it: any) => ({
+        : (p.items || []).map((it: SyncedPlaylistItem & { duration?: string; thumbnail?: string }) => ({
             id: it.track?.sourceId || it.id || '',
             title: it.track?.title || 'Unknown',
             artist: it.track?.artist || 'Unknown',
@@ -234,15 +270,16 @@ export function migrateLocalPlaylists(rawPlaylists: any[]): SyncedPlaylist[] {
             addedAt: it.added_at ? new Date(it.added_at).getTime() : Date.now(),
           }));
 
-      const items: SyncedPlaylistItem[] = tracks.map((t: any, index: number) => {
+      const items: SyncedPlaylistItem[] = tracks.map((t: LegacySyncedTrack, index: number) => {
         const itemValidUUID = t.itemUuid && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t.itemUuid);
+        const tid = t.id || '';
         const thumbnail =
           t.thumbnail ||
           t.artworkUrl ||
-          (/^[a-zA-Z0-9_-]{11}$/.test(t.id) ? `https://i.ytimg.com/vi/${t.id}/hqdefault.jpg` : undefined);
+          (/^[a-zA-Z0-9_-]{11}$/.test(tid) ? `https://i.ytimg.com/vi/${tid}/hqdefault.jpg` : undefined);
 
         return {
-          id: itemValidUUID ? t.itemUuid : stringToUUID(`${stableId}-${t.id || t.sourceId || index}`),
+          id: itemValidUUID && t.itemUuid ? t.itemUuid : stringToUUID(`${stableId}-${t.id || t.sourceId || index}`),
           playlist_id: stableId,
           position: (index + 1) * 1000,
           track: {
@@ -283,7 +320,7 @@ export function migrateLocalPlaylists(rawPlaylists: any[]): SyncedPlaylist[] {
     });
 }
 
-function itemsToTracks(items: SyncedPlaylistItem[]): any[] {
+function itemsToTracks(items: SyncedPlaylistItem[]): LegacySyncedTrack[] {
   return (items || []).map((it) => ({
     id: it.track?.sourceId || it.id,
     itemUuid: it.id,
@@ -407,7 +444,7 @@ class PlaylistSyncEngine {
   private statusListeners = new Set<(status: SyncStatus) => void>();
   private pushTimer: NodeJS.Timeout | null = null;
   private pullInterval: NodeJS.Timeout | null = null;
-  private realtimeChannel: any = null;
+  private realtimeChannel: import('@supabase/supabase-js').RealtimeChannel | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {

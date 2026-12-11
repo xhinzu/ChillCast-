@@ -50,7 +50,9 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
   const [showShortcutsOverlay, setShowShortcutsOverlay] = useState<boolean>(false);
   const [showMiniplayer, setShowMiniplayer] = useState<boolean>(false);
   const showMiniplayerRef = useRef<boolean>(false);
-  showMiniplayerRef.current = showMiniplayer;
+  useEffect(() => {
+    showMiniplayerRef.current = showMiniplayer;
+  }, [showMiniplayer]);
   const [trayNotice, setTrayNotice] = useState<string | null>(null);
 
   // Global Keyboard Shortcuts Engine
@@ -144,7 +146,7 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
             })),
           };
           addOrUpdatePlaylist(newPlaylist);
-          setActiveView(`playlist:${newPlaylist.id}`);
+          queueMicrotask(() => setActiveView(`playlist:${newPlaylist.id}`));
           window.history.replaceState({}, document.title, window.location.pathname);
         }
       }

@@ -34,7 +34,7 @@ export default function AddToPlaylistMenu({
   const allCustomPlaylists = savedPlaylists
     .filter((p) => p.type === 'custom')
     .filter((p) => {
-      const isLiked = p.id === 'liked-songs' || (p as any).kind === 'liked' || p.title === 'Liked Songs';
+      const isLiked = p.id === 'liked-songs' || (p as { kind?: string }).kind === 'liked' || p.title === 'Liked Songs';
       if (isLiked) {
         return Boolean(p.tracks && p.tracks.length > 0);
       }
@@ -58,7 +58,7 @@ export default function AddToPlaylistMenu({
         thumbnail:
           currentTrack.artworkUrl ||
           `https://img.youtube.com/vi/${currentTrack.id}/hqdefault.jpg`,
-        addedAt: Date.now(),
+        addedAt: new Date().getTime(),
       };
 
       addTrackToPlaylist(pl.id, newTrack);

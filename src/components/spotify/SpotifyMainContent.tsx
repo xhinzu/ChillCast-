@@ -141,7 +141,7 @@ export default function SpotifyMainContent({
   };
 
   useEffect(() => {
-    loadStoredPlaylists();
+    queueMicrotask(() => loadStoredPlaylists());
     const handleSync = () => loadStoredPlaylists();
     window.addEventListener('storage', handleSync);
     window.addEventListener(PLAYLISTS_UPDATED_EVENT, handleSync);
@@ -167,14 +167,18 @@ export default function SpotifyMainContent({
   // Debounced Main Search Query (400ms prevents aggressive request flooding)
   useEffect(() => {
     if (!searchQuery.trim()) {
-      setSearchResults([]);
-      setIsSearching(false);
-      setSearchError(null);
+      queueMicrotask(() => {
+        setSearchResults([]);
+        setIsSearching(false);
+        setSearchError(null);
+      });
       return;
     }
 
-    setIsSearching(true);
-    setSearchError(null);
+    queueMicrotask(() => {
+      setIsSearching(true);
+      setSearchError(null);
+    });
     const timeout = setTimeout(() => {
       fetch(`/api/youtube/search?q=${encodeURIComponent(searchQuery.trim())}&mode=${searchSortMode}`)
         .then((res) => res.json())
@@ -207,12 +211,16 @@ export default function SpotifyMainContent({
   // Debounced In-Playlist Search Query
   useEffect(() => {
     if (!inlineSearchQuery.trim()) {
-      setInlineSearchResults([]);
-      setIsInlineSearching(false);
+      queueMicrotask(() => {
+        setInlineSearchResults([]);
+        setIsInlineSearching(false);
+      });
       return;
     }
 
-    setIsInlineSearching(true);
+    queueMicrotask(() => {
+      setIsInlineSearching(true);
+    });
     const timeout = setTimeout(() => {
       fetch(`/api/youtube/search?q=${encodeURIComponent(inlineSearchQuery.trim())}`)
         .then((res) => res.json())
@@ -263,7 +271,7 @@ export default function SpotifyMainContent({
       artist: cleanInfo.cleanArtist || video.channel,
       duration: video.duration,
       thumbnail: video.thumbnail,
-      addedAt: Date.now(),
+      addedAt: new Date().getTime(),
     };
 
     const updated = addTrackToPlaylist(playlistId, trackItem);
@@ -283,7 +291,7 @@ export default function SpotifyMainContent({
       artist: cleanInfo.cleanArtist || video.channel,
       duration: video.duration,
       thumbnail: video.thumbnail,
-      addedAt: Date.now(),
+      addedAt: new Date().getTime(),
     };
 
     const newPlaylist: SavedPlaylistItem = {
@@ -1317,7 +1325,7 @@ export default function SpotifyMainContent({
               <div className="space-y-2">
                 {savedPlaylists
                   .filter((pl) => {
-                    const isLiked = pl.id === 'liked-songs' || (pl as any).kind === 'liked' || pl.title === 'Liked Songs';
+                    const isLiked = pl.id === 'liked-songs' || (pl as { kind?: string }).kind === 'liked' || pl.title === 'Liked Songs';
                     if (isLiked) return Boolean(pl.tracks && pl.tracks.length > 0);
                     return true;
                   })
@@ -1389,7 +1397,7 @@ export default function SpotifyMainContent({
                   Your Playlists
                   <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#181818] text-[#b3b3b3] border border-[#282828]">
                     {savedPlaylists.filter((pl) => {
-                      const isLiked = pl.id === 'liked-songs' || (pl as any).kind === 'liked' || pl.title === 'Liked Songs';
+                      const isLiked = pl.id === 'liked-songs' || (pl as { kind?: string }).kind === 'liked' || pl.title === 'Liked Songs';
                       return isLiked ? Boolean(pl.tracks && pl.tracks.length > 0) : true;
                     }).length}
                   </span>
@@ -1406,7 +1414,7 @@ export default function SpotifyMainContent({
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
                 {savedPlaylists
                   .filter((pl) => {
-                    const isLiked = pl.id === 'liked-songs' || (pl as any).kind === 'liked' || pl.title === 'Liked Songs';
+                    const isLiked = pl.id === 'liked-songs' || (pl as { kind?: string }).kind === 'liked' || pl.title === 'Liked Songs';
                     if (isLiked) return Boolean(pl.tracks && pl.tracks.length > 0);
                     return true;
                   })

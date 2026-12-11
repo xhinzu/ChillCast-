@@ -16,8 +16,8 @@ export function useSettings() {
   const [settings, setSettingsState] = useState<AppSettings>(() => getSettings());
 
   useEffect(() => {
-    // Initial sync
-    setSettingsState(getSettings());
+    // Initial sync (deferred to avoid synchronous setState-in-effect)
+    queueMicrotask(() => setSettingsState(getSettings()));
     // Subscribe to updates
     return subscribeSettings((newSettings) => {
       setSettingsState(newSettings);

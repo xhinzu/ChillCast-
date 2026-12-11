@@ -133,7 +133,7 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
   // Reset to main view whenever popover is closed
   useEffect(() => {
     if (!isOpen) {
-      setActivePage('main');
+      queueMicrotask(() => setActivePage('main'));
     }
   }, [isOpen]);
 

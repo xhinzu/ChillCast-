@@ -25,16 +25,18 @@ export default function LyricSpeedSlider({
   const [isDragging, setIsDragging] = useState(false);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const transformRef = useRef<LyricTransform>(transform);
-  transformRef.current = transform;
+  useEffect(() => {
+    transformRef.current = transform;
+  }, [transform]);
 
   // Load per-track transform from localStorage
   useEffect(() => {
     if (!trackId) {
-      setTransform({ speed: 1.0, offset: 0.0 });
+      queueMicrotask(() => setTransform({ speed: 1.0, offset: 0.0 }));
       return;
     }
     const initial = loadLyricTransform(trackId);
-    setTransform(initial);
+    queueMicrotask(() => setTransform(initial));
 
     // Listen to changes from other components (Settings, Tap to sync, or fullscreen slider)
     const handleUpdated = (e: Event) => {

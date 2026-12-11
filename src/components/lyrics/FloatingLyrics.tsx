@@ -33,7 +33,7 @@ export default function FloatingLyrics({ activeView, onNavigateToLyrics }: Float
   // Fetch lyrics when track changes
   useEffect(() => {
     if (!currentTrack || !currentTrack.title) {
-      setLyricsResult(null);
+      queueMicrotask(() => setLyricsResult(null));
       return;
     }
 
@@ -93,8 +93,12 @@ export default function FloatingLyrics({ activeView, onNavigateToLyrics }: Float
       className="fixed bottom-[132px] md:bottom-[92px] left-1/2 -translate-x-1/2 z-40 max-w-[90vw] sm:max-w-lg px-4 py-2 rounded-full bg-black/85 backdrop-blur-xl border border-white/10 shadow-[0_10px_30px_rgba(0,0,0,0.8)] flex items-center gap-3 cursor-pointer hover:border-white/30 hover:scale-105 transition-all duration-200 group"
       title="Click to view full lyrics stage"
     >
-      <div className="w-6 h-6 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 flex items-center justify-center text-xs shrink-0">
-        🎙️
+      <div className="w-6 h-6 rounded-full bg-white/10 text-zinc-200 border border-white/15 flex items-center justify-center shrink-0">
+        <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M9 18V5l12-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="18" cy="16" r="3" />
+        </svg>
       </div>
 
       <div className="flex-1 min-w-0 text-center truncate">

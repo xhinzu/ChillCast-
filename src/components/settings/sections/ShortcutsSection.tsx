@@ -105,7 +105,7 @@ export default function ShortcutsSection() {
     if (e.altKey) modifiers.push('alt');
     if (e.shiftKey && e.key.length > 1) modifiers.push('shift');
 
-    let keyPart = e.code;
+    const keyPart = e.code;
     if (!keyPart || keyPart === 'ControlLeft' || keyPart === 'ControlRight' || keyPart === 'ShiftLeft' || keyPart === 'ShiftRight' || keyPart === 'AltLeft' || keyPart === 'AltRight') {
       return; // Modifier only, wait for primary key
     }

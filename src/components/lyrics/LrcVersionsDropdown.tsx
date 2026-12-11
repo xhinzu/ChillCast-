@@ -44,10 +44,12 @@ export default function LrcVersionsDropdown({
 
   // Sync initial title/artist whenever track changes
   useEffect(() => {
-    setSearchTitle(initialTitle || currentTrack?.title || '');
-    setSearchArtist(initialArtist || currentTrack?.artist || '');
-    setHasSearched(false);
-    setCandidates([]);
+    queueMicrotask(() => {
+      setSearchTitle(initialTitle || currentTrack?.title || '');
+      setSearchArtist(initialArtist || currentTrack?.artist || '');
+      setHasSearched(false);
+      setCandidates([]);
+    });
   }, [initialTitle, initialArtist, currentTrack?.id, currentTrack?.title, currentTrack?.artist]);
 
   // Execute candidate search query
@@ -88,7 +90,9 @@ export default function LrcVersionsDropdown({
   // Auto-search on first open if no candidates yet
   useEffect(() => {
     if (isOpen && !hasSearched && currentTrack?.title) {
-      performSearch(initialTitle || currentTrack.title, initialArtist || currentTrack.artist || '');
+      queueMicrotask(() => {
+        performSearch(initialTitle || currentTrack.title, initialArtist || currentTrack.artist || '');
+      });
     }
   }, [isOpen, hasSearched, currentTrack?.title, currentTrack?.artist, initialTitle, initialArtist, performSearch]);
 
@@ -129,7 +133,12 @@ export default function LrcVersionsDropdown({
         <div className="flex items-center justify-between pb-3 border-b border-white/10 shrink-0">
           <div className="min-w-0 pr-4">
             <div className="flex items-center gap-2">
-              <span className="text-base sm:text-lg">📑</span>
+              <svg className="w-4 h-4 text-zinc-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="16" y1="13" x2="8" y2="13" />
+                <line x1="16" y1="17" x2="8" y2="17" />
+              </svg>
               <h2 className="text-base sm:text-lg font-bold text-white truncate">
                 LRC Versions & Timing
               </h2>
@@ -162,7 +171,7 @@ export default function LrcVersionsDropdown({
             } disabled:opacity-40 disabled:cursor-not-allowed`}
             title="Copy the entire active .lrc text to your clipboard"
           >
-            <span>{copiedId === 'current' ? '✓' : '📋'}</span>
+            <span>{copiedId === 'current' ? 'Copied' : 'Copy'}</span>
             <span>{copiedId === 'current' ? 'Copied Current LRC!' : 'Copy Current Song LRC'}</span>
           </button>
 
@@ -292,7 +301,7 @@ export default function LrcVersionsDropdown({
               </>
             ) : (
               <>
-                <span>🔍</span>
+                <span>Search</span>
                 <span>Search Lyrics Candidates</span>
               </>
             )}
@@ -412,7 +421,7 @@ export default function LrcVersionsDropdown({
                         }`}
                         title="Copy this candidate's raw .lrc format to clipboard"
                       >
-                        <span>{isCopied ? '✓' : '📋'}</span>
+                        <span>{isCopied ? 'Copied' : 'Copy'}</span>
                         <span>{isCopied ? 'Copied LRC!' : 'Copy LRC'}</span>
                       </button>
 
@@ -435,7 +444,10 @@ export default function LrcVersionsDropdown({
             </div>
           ) : hasSearched ? (
             <div className="py-8 text-center text-xs text-zinc-400 flex flex-col items-center gap-3">
-              <span className="text-3xl">🔍</span>
+              <svg className="w-8 h-8 text-zinc-500 mx-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
               <p className="max-w-xs leading-relaxed">
                 No matching synced lyrics found for &ldquo;{searchTitle}&rdquo;. Try simplifying the title or paste custom LRC below.
               </p>

@@ -122,8 +122,10 @@ export default function DiscStage({
 
   useEffect(() => {
     if (resolvedCover !== activeCover) {
-      setPrevCover(activeCover);
-      setActiveCover(resolvedCover);
+      queueMicrotask(() => {
+        setPrevCover(activeCover);
+        setActiveCover(resolvedCover);
+      });
       const timer = setTimeout(() => setPrevCover(null), 420);
       return () => clearTimeout(timer);
     }
@@ -133,11 +135,11 @@ export default function DiscStage({
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const checkWidth = () => setIsNarrow(window.innerWidth < 700);
-    checkWidth();
+    queueMicrotask(() => checkWidth());
     window.addEventListener('resize', checkWidth);
 
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setPrefersReducedMotion(mq.matches);
+    queueMicrotask(() => setPrefersReducedMotion(mq.matches));
     const onMq = (e: MediaQueryListEvent) => setPrefersReducedMotion(e.matches);
     mq.addEventListener('change', onMq);
 
@@ -191,18 +193,20 @@ export default function DiscStage({
     highlightColor,
     font,
   });
-  latestRef.current = {
-    phrases,
-    discSettings,
-    quality,
-    prefersReducedMotion,
-    cameraMovementEnabled,
-    isPlaying,
-    chromaEnabled,
-    lyricColor,
-    highlightColor,
-    font,
-  };
+  useEffect(() => {
+    latestRef.current = {
+      phrases,
+      discSettings,
+      quality,
+      prefersReducedMotion,
+      cameraMovementEnabled,
+      isPlaying,
+      chromaEnabled,
+      lyricColor,
+      highlightColor,
+      font,
+    };
+  });
 
   // Continuous animation state refs
   const discAngleRef = useRef<number>(0);

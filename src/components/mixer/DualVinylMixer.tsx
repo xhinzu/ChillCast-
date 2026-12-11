@@ -629,9 +629,6 @@ export default function DualVinylMixer({
               <h2 className="text-sm sm:text-base font-black tracking-tight text-white">
                 Dual Vinyl Pro DJ
               </h2>
-              <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[9px] font-bold text-sky-300 uppercase">
-                VirtualDJ Engine
-              </span>
             </div>
             <p className="text-[11px] text-zinc-400">
               3-Band Isolator EQ • Sweep Filter • BPM Sync • Hot Cues • Loops • FX • 8-Pad Sampler

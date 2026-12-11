@@ -55,20 +55,22 @@ export function useUserAvatar(): UserAvatarInfo {
     (user?.user_metadata?.avatar_url as string | undefined) ||
     (user?.user_metadata?.picture as string | undefined);
 
+  const profileAvatar = profile?.avatar_url;
+
   // Candidates in priority order
   const candidates = useMemo(() => {
     const list: string[] = [];
     if (desktopAvatar && !failedUrls.has(desktopAvatar)) {
       list.push(desktopAvatar);
     }
-    if (profile?.avatar_url && !failedUrls.has(profile.avatar_url)) {
-      list.push(profile.avatar_url);
+    if (profileAvatar && !failedUrls.has(profileAvatar)) {
+      list.push(profileAvatar);
     }
     if (metaAvatar && !failedUrls.has(metaAvatar)) {
       list.push(metaAvatar);
     }
     return list;
-  }, [desktopAvatar, profile?.avatar_url, metaAvatar, failedUrls]);
+  }, [desktopAvatar, profileAvatar, metaAvatar, failedUrls]);
 
   const avatarUrl = candidates.length > 0 ? candidates[0] : null;
 

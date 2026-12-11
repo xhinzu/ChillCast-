@@ -58,9 +58,11 @@ export default function SyncEditorModal({
   // Reset state when opening with new text
   useEffect(() => {
     if (isOpen) {
-      setMarkedTimes(new Array(lines.length).fill(null));
-      setCurrentIndex(0);
-      setShareWithEveryone(false);
+      queueMicrotask(() => {
+        setMarkedTimes(new Array(lines.length).fill(null));
+        setCurrentIndex(0);
+        setShareWithEveryone(false);
+      });
       // Auto-start playback if paused
       if (!isPlaying) {
         togglePlay();
@@ -185,7 +187,7 @@ export default function SyncEditorModal({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                🎙️ Sync Recorder
+                Sync Recorder
               </span>
               <h2 className="text-sm sm:text-base font-bold text-white truncate">
                 {songTitle}

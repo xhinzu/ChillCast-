@@ -175,13 +175,28 @@ export default function LyricsPage() {
 
   // Word Effects & Inspect State
   const [showInspectModal, setShowInspectModal] = useState<boolean>(false);
+  const [showLyricsMenu, setShowLyricsMenu] = useState<boolean>(false);
+  const lyricsMenuRef = useRef<HTMLDivElement | null>(null);
   const effectsCanvasRef = useRef<WordEffectsCanvasHandle | null>(null);
+
+  useEffect(() => {
+    if (!showLyricsMenu) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (lyricsMenuRef.current && !lyricsMenuRef.current.contains(e.target as Node)) {
+        setShowLyricsMenu(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [showLyricsMenu]);
 
   // Debounced live format detection and parse for custom lyric input (Part 2)
   useEffect(() => {
     if (!customLyricText.trim()) {
-      setParsedLrcData(null);
-      setFileUploadError(null);
+      queueMicrotask(() => {
+        setParsedLrcData(null);
+        setFileUploadError(null);
+      });
       return;
     }
     const timer = setTimeout(() => {
@@ -233,47 +248,51 @@ export default function LyricsPage() {
 
   // Initialize edit fields from stored override or normalized candidate
   useEffect(() => {
-    setManualSearchResults([]);
-    setManualSearchSearched(false);
-    setSelectedCandidate(null);
+    queueMicrotask(() => {
+      setManualSearchResults([]);
+      setManualSearchSearched(false);
+      setSelectedCandidate(null);
 
-    if (!currentTrack) {
-      setEditArtist('');
-      setEditTitle('');
-      setHasManualOverride(false);
-      return;
-    }
-
-    try {
-      const stored = localStorage.getItem(`${MANUAL_OVERRIDE_PREFIX}${currentTrack.id}`);
-      if (stored) {
-        const parsed: ManualLyricsOverride = JSON.parse(stored);
-        setEditArtist(sanitizeQueryText(parsed.artist || ''));
-        setEditTitle(sanitizeQueryText(parsed.title || ''));
-        setHasManualOverride(true);
-        return;
+      if (!currentTrack) {
+        setEditArtist('');
+        setEditTitle('');
+        setHasManualOverride(false);
       }
-      const chosenStored = localStorage.getItem(`${CHOSEN_LYRICS_PREFIX}${currentTrack.id}`);
-      if (chosenStored) {
-        const chosen = JSON.parse(chosenStored);
-        if (chosen?.trackName) {
-          setEditArtist(sanitizeQueryText(chosen.artistName || ''));
-          setEditTitle(sanitizeQueryText(chosen.trackName || ''));
+    });
+    if (!currentTrack) return;
+
+    queueMicrotask(() => {
+      try {
+        const stored = localStorage.getItem(`${MANUAL_OVERRIDE_PREFIX}${currentTrack.id}`);
+        if (stored) {
+          const parsed: ManualLyricsOverride = JSON.parse(stored);
+          setEditArtist(sanitizeQueryText(parsed.artist || ''));
+          setEditTitle(sanitizeQueryText(parsed.title || ''));
           setHasManualOverride(true);
           return;
         }
+        const chosenStored = localStorage.getItem(`${CHOSEN_LYRICS_PREFIX}${currentTrack.id}`);
+        if (chosenStored) {
+          const chosen = JSON.parse(chosenStored);
+          if (chosen?.trackName) {
+            setEditArtist(sanitizeQueryText(chosen.artistName || ''));
+            setEditTitle(sanitizeQueryText(chosen.trackName || ''));
+            setHasManualOverride(true);
+            return;
+          }
+        }
+      } catch {
+        // ignore parsing errors
       }
-    } catch {
-      // ignore parsing errors
-    }
 
-    const cleanTitle = sanitizeQueryText(currentTrack.title);
-    const cleanArtist = sanitizeQueryText(currentTrack.artist || '');
-    const candidates = normalizeTrackCandidates(cleanTitle, cleanArtist);
-    const best = candidates[0] || { artist: cleanArtist, title: cleanTitle };
-    setEditArtist(best.artist);
-    setEditTitle(best.title);
-    setHasManualOverride(false);
+      const cleanTitle = sanitizeQueryText(currentTrack.title);
+      const cleanArtist = sanitizeQueryText(currentTrack.artist || '');
+      const candidates = normalizeTrackCandidates(cleanTitle, cleanArtist);
+      const best = candidates[0] || { artist: cleanArtist, title: cleanTitle };
+      setEditArtist(best.artist);
+      setEditTitle(best.title);
+      setHasManualOverride(false);
+    });
   }, [currentTrack]);
 
   // Fetch lyrics when track changes or manual override applied
@@ -371,7 +390,9 @@ export default function LyricsPage() {
 
   useEffect(() => {
     lastFetchedDurationRef.current = playingDuration;
-    fetchLyricsForCurrentTrack();
+    queueMicrotask(() => {
+      fetchLyricsForCurrentTrack();
+    });
   }, [fetchLyricsForCurrentTrack]);
 
   // Re-fetch when playing video duration becomes known after initial mount
@@ -815,15 +836,17 @@ export default function LyricsPage() {
 
   // Load lyric transform and synchronize across changes
   useEffect(() => {
-    if (!currentTrack) {
-      setTransform({ speed: 1.0, offset: 0.0 });
-      return;
-    }
-    const loaded = loadLyricTransform(currentTrack.id);
-    if (loaded.offset === 0 && settings.offsets[currentTrack.id] !== undefined) {
-      loaded.offset = settings.offsets[currentTrack.id];
-    }
-    setTransform(loaded);
+    queueMicrotask(() => {
+      if (!currentTrack) {
+        setTransform({ speed: 1.0, offset: 0.0 });
+        return;
+      }
+      const loaded = loadLyricTransform(currentTrack.id);
+      if (loaded.offset === 0 && settings.offsets[currentTrack.id] !== undefined) {
+        loaded.offset = settings.offsets[currentTrack.id];
+      }
+      setTransform(loaded);
+    });
   }, [currentTrack?.id]);
 
   useEffect(() => {
@@ -842,25 +865,27 @@ export default function LyricsPage() {
 
   // Auto-sync offset from localStorage on track change and reset assistant state
   useEffect(() => {
-    setIsBannerDismissed(false);
-    setIsTapToSyncMode(false);
-    setToast(null);
+    queueMicrotask(() => {
+      setIsBannerDismissed(false);
+      setIsTapToSyncMode(false);
+      setToast(null);
 
-    if (!currentTrack) return;
-    if (settings.offsets[currentTrack.id] === undefined) {
-      try {
-        const stored = localStorage.getItem(`chillify_lyric_offset:${currentTrack.id}`);
-        if (stored !== null) {
-          const parsed = parseFloat(stored);
-          if (!isNaN(parsed)) {
-            setSettings((prev) => ({
-              ...prev,
-              offsets: { ...prev.offsets, [currentTrack.id]: parsed },
-            }));
+      if (!currentTrack) return;
+      if (settings.offsets[currentTrack.id] === undefined) {
+        try {
+          const stored = localStorage.getItem(`chillify_lyric_offset:${currentTrack.id}`);
+          if (stored !== null) {
+            const parsed = parseFloat(stored);
+            if (!isNaN(parsed)) {
+              setSettings((prev) => ({
+                ...prev,
+                offsets: { ...prev.offsets, [currentTrack.id]: parsed },
+              }));
+            }
           }
-        }
-      } catch {}
-    }
+        } catch {}
+      }
+    });
   }, [currentTrack?.id]);
 
   // Auto-apply community shared offset if user has not set their own manual offset
@@ -871,19 +896,23 @@ export default function LyricsPage() {
         const localSaved = localStorage.getItem(`chillify_lyric_offset:${currentTrack.id}`);
         if (localSaved === null && (!settings.offsets[currentTrack.id] || settings.offsets[currentTrack.id] === 0)) {
           const commOffset = lyricsResult.sharedOffset;
-          setSettings((prev) => ({
-            ...prev,
-            offsets: {
-              ...prev.offsets,
-              [currentTrack.id]: commOffset,
-            },
-          }));
+          queueMicrotask(() => {
+            setSettings((prev) => ({
+              ...prev,
+              offsets: {
+                ...prev.offsets,
+                [currentTrack.id]: commOffset,
+              },
+            }));
+          });
           const nextTransform: LyricTransform = {
             speed: transform.speed,
             offset: commOffset,
           };
-          setTransform(nextTransform);
-          saveLyricTransform(currentTrack.id, nextTransform);
+          queueMicrotask(() => {
+            setTransform(nextTransform);
+            saveLyricTransform(currentTrack.id, nextTransform);
+          });
         }
       } catch {}
     }
@@ -1011,7 +1040,7 @@ export default function LyricsPage() {
   }, [isLoading, lyricsResult, displayLines]);
 
   // Export active lyrics to standard LRC string
-  const getCurrentLrcText = useCallback((): string => {
+  const getCurrentLrcText = (): string => {
     if (lyricsResult?.rawText && lyricsResult.rawText.trim()) {
       return lyricsResult.rawText;
     }
@@ -1027,7 +1056,7 @@ export default function LyricsPage() {
       return `[${mins}:${secs}.${hundredths}] ${l.text}`;
     });
     return [...header, ...body].join('\n');
-  }, [lyricsResult?.rawText, displayLines, currentTrack, transform.offset]);
+  };
 
   // Copy raw LRC text to clipboard with user notification toast
   const handleCopyLrcText = useCallback((lrcText: string, label = 'LRC') => {
@@ -1565,71 +1594,107 @@ export default function LyricsPage() {
               {isEstimated && (
                 <HeaderActionButton
                   onClick={() => setShowSyncEditor(true)}
-                  icon="⏱️"
+                  icon="T"
                   label="Sync song"
                   ariaLabel="Open sync recorder to time lyrics"
                   variant="amber"
                   title="Open sync recorder to time lyrics"
                 />
               )}
-
-              {/* Add / Upload lyrics button */}
-              {currentTrack && (
-                <HeaderActionButton
-                  onClick={() => {
-                    setCustomLyricText('');
-                    setParsedLrcData(null);
-                    setFileUploadError(null);
-                    setShowAddModal(true);
-                  }}
-                  icon="➕"
-                  label="Add lyrics"
-                  ariaLabel="Add or paste your own .lrc or plain lyrics"
-                  title="Add or paste your own .lrc or plain lyrics"
-                />
-              )}
             </>
           )}
 
-          {/* Wrong timing? button */}
-          {currentTrack && displayLines.length > 0 && (
-            <HeaderActionButton
-              onClick={() => {
-                setShowOffsetAssistant((prev) => !prev);
-                setIsBannerDismissed(false);
-              }}
-              icon="⏱️"
-              label="Wrong timing?"
-              ariaLabel="Adjust sync timing offset"
-              active={showOffsetAssistant || (lyricsResult?.durationMismatch && !isBannerDismissed)}
-              variant={showOffsetAssistant || (lyricsResult?.durationMismatch && !isBannerDismissed) ? 'amber' : 'default'}
-              badge={
-                transform.offset !== 0 ? (
+          {/* Lyrics Menu (Add lyrics, Wrong timing?, Wrong lyrics?) */}
+          {currentTrack && (
+            <div ref={lyricsMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setShowLyricsMenu((prev) => !prev)}
+                className={`h-9 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                  showLyricsMenu || showOffsetAssistant || (lyricsResult?.durationMismatch && !isBannerDismissed)
+                    ? 'bg-[#262626] border-white/30 text-white'
+                    : 'bg-[#161616] hover:bg-[#262626] border-[#282828] text-zinc-200 hover:text-white'
+                }`}
+                aria-expanded={showLyricsMenu}
+                aria-label="Lyrics actions menu"
+                title="Lyrics actions"
+              >
+                <span>Lyrics</span>
+                {transform.offset !== 0 && (
                   <span className="text-[10px] font-mono px-1 rounded bg-black/60 text-amber-300">
                     {transform.offset > 0 ? `+${transform.offset}` : transform.offset}s
                   </span>
-                ) : null
-              }
-              title="Adjust sync timing offset"
-            />
-          )}
+                )}
+                <svg
+                  className={`w-3 h-3 transition-transform ${showLyricsMenu ? 'rotate-180' : ''}`}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
 
-          {/* Wrong lyrics? button */}
-          {currentTrack && (displayLines.length > 0 || lyricsResult?.plainLyrics) && (
-            <HeaderActionButton
-              onClick={() => setShowFixModal(true)}
-              icon="✏️"
-              label="Wrong lyrics?"
-              ariaLabel="Search with custom artist and title"
-              title="Search with custom artist and title"
-            />
+              {showLyricsMenu && (
+                <div className="absolute right-0 mt-2 w-52 rounded-xl bg-[#18181c] border border-[#2c2c34] shadow-2xl p-1.5 z-50 flex flex-col gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowLyricsMenu(false);
+                      setCustomLyricText('');
+                      setParsedLrcData(null);
+                      setFileUploadError(null);
+                      setShowAddModal(true);
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-zinc-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer flex items-center justify-between"
+                  >
+                    <span>Add lyrics</span>
+                    <span className="text-[10px] text-zinc-400">.lrc / text</span>
+                  </button>
+
+                  {displayLines.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowLyricsMenu(false);
+                        setShowOffsetAssistant((prev) => !prev);
+                        setIsBannerDismissed(false);
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-zinc-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer flex items-center justify-between"
+                    >
+                      <span>Wrong timing?</span>
+                      {transform.offset !== 0 && (
+                        <span className="text-[10px] font-mono text-amber-300">
+                          {transform.offset > 0 ? `+${transform.offset}` : transform.offset}s
+                        </span>
+                      )}
+                    </button>
+                  )}
+
+                  {(displayLines.length > 0 || lyricsResult?.plainLyrics) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowLyricsMenu(false);
+                        setShowFixModal(true);
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-zinc-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer flex items-center justify-between"
+                    >
+                      <span>Wrong lyrics?</span>
+                      <span className="text-[10px] text-zinc-400">Edit query</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           )}
 
           {/* LRC Versions & Copy Dropdown button */}
           {currentTrack && (
             <HeaderActionButton
               onClick={() => setShowVersionsDropdown(true)}
-              icon="📑"
+              icon="LRC"
               label="Versions / LRC"
               ariaLabel="Browse lyrics versions, copy LRC file, or adjust sync"
               title="Browse synced LRC versions, copy raw LRC, or adjust timing"
@@ -1642,17 +1707,6 @@ export default function LyricsPage() {
             trackId={currentTrack?.id}
             onUpdate={(newSettings) => setSettings(newSettings)}
           />
-
-          {/* Inspect Word Effects & Settings */}
-          <button
-            type="button"
-            onClick={() => setShowInspectModal(true)}
-            className="h-9 w-9 rounded-xl bg-[#161616] hover:bg-[#262626] border border-[#282828] text-zinc-300 hover:text-white transition-colors cursor-pointer text-xs flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
-            title="Inspect Word Effects & Settings"
-            aria-label="Inspect Word Effects & Settings"
-          >
-            🔍
-          </button>
 
           <button
             type="button"

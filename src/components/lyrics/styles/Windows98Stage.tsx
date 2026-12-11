@@ -297,13 +297,13 @@ export default function Windows98Stage({
 
   useEffect(() => {
     if (win98Settings.revealMode === 'line' || !currentLine) {
-      setRevealedWordCount(999);
+      queueMicrotask(() => setRevealedWordCount(999));
       return;
     }
 
     const words = currentLine.text.trim().split(/\s+/).filter(Boolean);
     if (words.length <= 1) {
-      setRevealedWordCount(words.length);
+      queueMicrotask(() => setRevealedWordCount(words.length));
       return;
     }
 

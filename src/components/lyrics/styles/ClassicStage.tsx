@@ -48,14 +48,6 @@ export default function ClassicStage({
   const isUserScrollingRef = useRef<boolean>(false);
   const userScrollTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  if (!lines || lines.length === 0) {
-    return (
-      <div className="w-full h-full min-h-[300px] flex items-center justify-center p-8 text-center text-zinc-500">
-        <p className="text-sm font-medium tracking-wide animate-pulse">Waiting for vocals...</p>
-      </div>
-    );
-  }
-
   // Auto-center active line smoothly
   const scrollToActive = useCallback(
     (behavior: ScrollBehavior = 'smooth') => {
@@ -109,6 +101,14 @@ export default function ClassicStage({
     });
     return () => cancelAnimationFrame(r1);
   }, [lines, scrollToActive]);
+
+  if (!lines || lines.length === 0) {
+    return (
+      <div className="w-full h-full min-h-[300px] flex items-center justify-center p-8 text-center text-zinc-500">
+        <p className="text-sm font-medium tracking-wide animate-pulse">Waiting for vocals...</p>
+      </div>
+    );
+  }
 
   return (
     <div

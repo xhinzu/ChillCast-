@@ -53,12 +53,14 @@ export default function RoomMainView({ onOpenLyrics, onLeave }: RoomMainViewProp
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'chat') {
-      setUnreadChatCount(0);
-    } else if (messages.length > prevMessagesLengthRef.current) {
-      setUnreadChatCount((prev) => prev + (messages.length - prevMessagesLengthRef.current));
-    }
-    prevMessagesLengthRef.current = messages.length;
+    queueMicrotask(() => {
+      if (activeTab === 'chat') {
+        setUnreadChatCount(0);
+      } else if (messages.length > prevMessagesLengthRef.current) {
+        setUnreadChatCount((prev) => prev + (messages.length - prevMessagesLengthRef.current));
+      }
+      prevMessagesLengthRef.current = messages.length;
+    });
   }, [messages.length, activeTab]);
 
   // States handling: kicked, ended, error, loading

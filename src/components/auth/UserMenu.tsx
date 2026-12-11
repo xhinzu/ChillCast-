@@ -43,7 +43,7 @@ export default function UserMenu({ onOpenSettings }: UserMenuProps = {}) {
       url.searchParams.get('error');
 
     if (err) {
-      setAuthError(decodeURIComponent(err.replace(/\+/g, ' ')));
+      queueMicrotask(() => setAuthError(decodeURIComponent(err.replace(/\+/g, ' '))));
       window.history.replaceState({}, document.title, window.location.pathname);
     }
   }, []);

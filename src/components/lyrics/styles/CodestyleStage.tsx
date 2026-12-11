@@ -34,14 +34,6 @@ export default function CodestyleStage({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const activeLineRef = useRef<HTMLDivElement | null>(null);
 
-  if (!lines || lines.length === 0) {
-    return (
-      <div className="w-full h-full min-h-[300px] flex items-center justify-center p-8 text-center text-zinc-500">
-        <p className="text-sm font-medium tracking-wide animate-pulse">Waiting for vocals...</p>
-      </div>
-    );
-  }
-
   // Auto-scroll active line to center
   useEffect(() => {
     if (activeLineRef.current) {
@@ -51,6 +43,14 @@ export default function CodestyleStage({
       });
     }
   }, [activeLineIndex]);
+
+  if (!lines || lines.length === 0) {
+    return (
+      <div className="w-full h-full min-h-[300px] flex items-center justify-center p-8 text-center text-zinc-500">
+        <p className="text-sm font-medium tracking-wide animate-pulse">Waiting for vocals...</p>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full h-full flex flex-col items-center justify-center p-4 sm:p-8 select-none">
@@ -173,7 +173,7 @@ export default function CodestyleStage({
                         {/* Inline comment visual if enabled (not recolored unless line mode) */}
                         {isWordActive && (
                           <span className="inline-flex items-center gap-1 text-xs bg-black/40 px-1.5 py-0.5 rounded text-zinc-300 select-none">
-                            <span className="text-[10px] text-zinc-500 font-mono">/*</span>
+                            <span className="text-[10px] text-zinc-500 font-mono">{'/*'}</span>
                             <WordVisualCue
                               cue={visualTimeline?.getCue(lIdx, wIdx)}
                               visualStyle={visualStyle}

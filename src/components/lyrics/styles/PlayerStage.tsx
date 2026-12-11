@@ -64,12 +64,12 @@ export default function PlayerStage({
 
   useEffect(() => {
     if (!currentLine) {
-      setRevealedWordCount(999);
+      queueMicrotask(() => setRevealedWordCount(999));
       return;
     }
     const words = currentLine.text.trim().split(/\s+/).filter(Boolean);
     if (words.length <= 1) {
-      setRevealedWordCount(words.length);
+      queueMicrotask(() => setRevealedWordCount(words.length));
       return;
     }
 

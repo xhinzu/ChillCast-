@@ -16,7 +16,7 @@ export default function AudioSection() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const dsp = getDspEngine();
-      setContextState(dsp.getState().contextState);
+      queueMicrotask(() => setContextState(dsp.getState().contextState));
     }
   }, []);
 

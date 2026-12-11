@@ -21,7 +21,29 @@ function isValidPlaylist(p: unknown): p is SavedPlaylistItem {
 /**
  * Normalizes any playlist object (legacy or synced) into a guaranteed valid SavedPlaylistItem
  */
-export function normalizePlaylist(p: any): SavedPlaylistItem {
+export interface LegacyPlaylistInput extends Partial<SavedPlaylistItem> {
+  name?: string;
+  kind?: string;
+  cover_url?: string;
+  created_at?: string | number;
+  items?: Array<{
+    id?: string;
+    duration?: string;
+    thumbnail?: string;
+    added_at?: string;
+    addedAt?: number;
+    track?: {
+      sourceId?: string;
+      title?: string;
+      artist?: string;
+      durationSec?: number;
+      thumbnailUrl?: string;
+      thumbnail?: string;
+    };
+  }>;
+}
+
+export function normalizePlaylist(p: LegacyPlaylistInput): SavedPlaylistItem {
   const isLiked =
     p.id === 'liked-songs' ||
     p.id === '00000000-0000-4000-8000-000000000001' ||
@@ -39,7 +61,7 @@ export function normalizePlaylist(p: any): SavedPlaylistItem {
   if (Array.isArray(p.tracks)) {
     tracks = p.tracks;
   } else if (Array.isArray(p.items)) {
-    tracks = p.items.map((it: any) => ({
+    tracks = p.items.map((it) => ({
       id: it.track?.sourceId || it.id || '',
       title: it.track?.title || 'Unknown',
       artist: it.track?.artist || 'Unknown',
@@ -72,7 +94,6 @@ export function normalizePlaylist(p: any): SavedPlaylistItem {
     targetUrl: p.targetUrl || '',
     icon: p.icon || (isLiked ? 'heart' : 'music'),
     coverUrl,
-    cover_url: coverUrl,
     tracks,
     description: p.description,
     createdAt:
@@ -99,7 +120,7 @@ export function getSavedPlaylists(): SavedPlaylistItem[] {
     const valid = parsed
       .filter(isValidPlaylist)
       .map(normalizePlaylist)
-      .filter((p) => !isPlaylistDeleted(p.id) && !isPlaylistDeleted((p as any).syncId));
+      .filter((p) => !isPlaylistDeleted(p.id) && !isPlaylistDeleted((p as { syncId?: string }).syncId));
 
     // Keep valid playlists (liked-songs is persisted when user actually likes a song)
     return valid.length > 0 ? valid : DEFAULT_STARTER_PLAYLISTS;
