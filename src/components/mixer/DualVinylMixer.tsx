@@ -1,99 +1,145 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import Image from 'next/image';
 import { TrackInfo } from '@/types/playback';
 import { SavedPlaylistItem } from '@/components/spotify/AddSourceModal';
 import SongSelectorModal from './SongSelectorModal';
+import DjDeckPanel, { HotCue, LoopState } from './DjDeckPanel';
 import { YTPlayer } from '@/types/youtube';
-import {
-  MixerSlidersIcon,
-  FolderIcon,
-  PlayIcon,
-  PauseIcon,
-} from '@/components/common/MinimalIcons';
+import { MixerSlidersIcon } from '@/components/common/MinimalIcons';
 import { volumeToGain } from '@/lib/audio/dsp-engine';
+import {
+  DjDeckChain,
+  CrossfaderCurve,
+  DeckEqState,
+  DeckFxState,
+  DEFAULT_DECK_EQ,
+  DEFAULT_DECK_FX,
+  SamplerPadId,
+  analyzeAudioTrack,
+  computeCrossfadeGains,
+  getMasterVuLevel,
+  setMasterOutputGain,
+  triggerSamplerPad,
+} from '@/lib/audio/dj-engine';
 
 interface DualVinylMixerProps {
   savedPlaylists: SavedPlaylistItem[];
   className?: string;
 }
 
-function formatTime(secs: number): string {
-  if (isNaN(secs) || secs < 0) return '0:00';
-  const m = Math.floor(secs / 60);
-  const s = Math.floor(secs % 60);
-  return `${m}:${s < 10 ? '0' : ''}${s}`;
+const DEFAULT_LOOP: LoopState = { active: false, start: 0, end: 0, beats: 4 };
+const CUE_COLORS = ['#38bdf8', '#f59e0b', '#10b981', '#ec4899'];
+
+const SAMPLER_PADS: { id: SamplerPadId; label: string; color: string }[] = [
+  { id: 'airhorn', label: 'Airhorn', color: '#f59e0b' },
+  { id: 'siren', label: 'Siren', color: '#ef4444' },
+  { id: 'subdrop', label: 'Sub Drop', color: '#8b5cf6' },
+  { id: 'kick', label: '808 Kick', color: '#38bdf8' },
+  { id: 'clap', label: 'Clap', color: '#10b981' },
+  { id: 'hihat', label: 'Hi-Hat', color: '#06b6d4' },
+  { id: 'riser', label: 'Riser', color: '#ec4899' },
+  { id: 'scratch', label: 'Scratch', color: '#f97316' },
+];
+
+// Deterministic procedural waveform fallback when track cannot be decoded (e.g. YouTube)
+function makeFallbackPeaks(seedStr: string): number[] {
+  let h = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    h ^= seedStr.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const peaks: number[] = [];
+  for (let i = 0; i < 80; i++) {
+    h ^= i * 374761393;
+    h = Math.imul(h, 668265263);
+    const v = 0.25 + (((h >>> 0) % 75) / 100);
+    peaks.push(v);
+  }
+  return peaks;
 }
 
 export default function DualVinylMixer({
   savedPlaylists,
   className = '',
 }: DualVinylMixerProps) {
-  // -------------------------------------------------------------
-  // DECK A STATES (Starts with NO song loaded)
-  // -------------------------------------------------------------
+  // View & Master States
+  const [viewMode, setViewMode] = useState<'pro' | 'performance' | 'compact'>('pro');
+  const [showSampler, setShowSampler] = useState(false);
+  const [samplerVolume, setSamplerVolume] = useState(0.75);
+  const [masterVolume, setMasterVolume] = useState(1.0);
+  const [crossfader, setCrossfader] = useState(0);
+  const [cfCurve, setCfCurve] = useState<CrossfaderCurve>('smooth');
+  const [autoMixing, setAutoMixing] = useState<'AtoB' | 'BtoA' | null>(null);
+
+  // Live VU Meters
+  const [vuA, setVuA] = useState(0);
+  const [vuB, setVuB] = useState(0);
+  const [vuMaster, setVuMaster] = useState(0);
+
+  // Deck A States
   const [trackA, setTrackA] = useState<TrackInfo | null>(null);
   const [isPlayingA, setIsPlayingA] = useState(false);
+  const [isLoadingA, setIsLoadingA] = useState(false);
+  const [errorA, setErrorA] = useState<string | null>(null);
   const [currentTimeA, setCurrentTimeA] = useState(0);
   const [durationA, setDurationA] = useState(0);
   const [volumeA, setVolumeA] = useState(0.85);
-  const [isLoadingA, setIsLoadingA] = useState(false);
-  const [errorA, setErrorA] = useState<string | null>(null);
+  const [trimA, setTrimA] = useState(1.0);
+  const [bpmA, setBpmA] = useState(120);
+  const [rateA, setRateA] = useState(1.0);
+  const [nudgeA, setNudgeA] = useState<number | null>(null);
+  const [eqA, setEqA] = useState<DeckEqState>(DEFAULT_DECK_EQ);
+  const [filterA, setFilterA] = useState(0);
+  const [fxA, setFxA] = useState<DeckFxState>(DEFAULT_DECK_FX);
+  const [mainCueA, setMainCueA] = useState<number | null>(null);
+  const [hotCuesA, setHotCuesA] = useState<(HotCue | null)[]>([null, null, null, null]);
+  const [loopA, setLoopA] = useState<LoopState>(DEFAULT_LOOP);
+  const [peaksA, setPeaksA] = useState<number[]>(() => makeFallbackPeaks('deck-a'));
 
-  // -------------------------------------------------------------
-  // DECK B STATES (Starts with NO song loaded)
-  // -------------------------------------------------------------
+  // Deck B States
   const [trackB, setTrackB] = useState<TrackInfo | null>(null);
   const [isPlayingB, setIsPlayingB] = useState(false);
+  const [isLoadingB, setIsLoadingB] = useState(false);
+  const [errorB, setErrorB] = useState<string | null>(null);
   const [currentTimeB, setCurrentTimeB] = useState(0);
   const [durationB, setDurationB] = useState(0);
   const [volumeB, setVolumeB] = useState(0.85);
-  const [isLoadingB, setIsLoadingB] = useState(false);
-  const [errorB, setErrorB] = useState<string | null>(null);
+  const [trimB, setTrimB] = useState(1.0);
+  const [bpmB, setBpmB] = useState(120);
+  const [rateB, setRateB] = useState(1.0);
+  const [nudgeB, setNudgeB] = useState<number | null>(null);
+  const [eqB, setEqB] = useState<DeckEqState>(DEFAULT_DECK_EQ);
+  const [filterB, setFilterB] = useState(0);
+  const [fxB, setFxB] = useState<DeckFxState>(DEFAULT_DECK_FX);
+  const [mainCueB, setMainCueB] = useState<number | null>(null);
+  const [hotCuesB, setHotCuesB] = useState<(HotCue | null)[]>([null, null, null, null]);
+  const [loopB, setLoopB] = useState<LoopState>(DEFAULT_LOOP);
+  const [peaksB, setPeaksB] = useState<number[]>(() => makeFallbackPeaks('deck-b'));
 
-  // -------------------------------------------------------------
-  // CROSSFADER STATE (-1 = Full Deck A, 0 = Both 100%, +1 = Full Deck B)
-  // -------------------------------------------------------------
-  const [crossfader, setCrossfader] = useState(0);
-
-  // Song Selector Modal state
+  // Song Selector
   const [selectorDeck, setSelectorDeck] = useState<'Deck A' | 'Deck B' | null>(null);
 
-  // HTMLAudioElement references for local / blob audio tracks
+  // Audio / YT / DSP Refs
   const localAudioRefA = useRef<HTMLAudioElement | null>(null);
   const localAudioRefB = useRef<HTMLAudioElement | null>(null);
-
-  // YouTube Player instances for YouTube tracks
+  const chainRefA = useRef<DjDeckChain | null>(null);
+  const chainRefB = useRef<DjDeckChain | null>(null);
   const ytPlayerA = useRef<YTPlayer | null>(null);
   const ytPlayerB = useRef<YTPlayer | null>(null);
   const [isYtApiReady, setIsYtApiReady] = useState(false);
 
-  // -------------------------------------------------------------
-  // DJ CONTOUR GAIN CALCULATION
-  // -------------------------------------------------------------
-  const getGains = useCallback((cf: number) => {
-    let gainA = 1;
-    let gainB = 1;
-    if (cf < 0) {
-      gainA = 1;
-      gainB = Math.max(0, 1 + cf);
-    } else if (cf > 0) {
-      gainB = 1;
-      gainA = Math.max(0, 1 - cf);
-    }
-    return { gainA, gainB };
-  }, []);
+  // Tap BPM timestamps
+  const tapTimesA = useRef<number[]>([]);
+  const tapTimesB = useRef<number[]>([]);
 
-  // Ensure YouTube Iframe API is loaded in browser
+  // Load YouTube Iframe API
   useEffect(() => {
     if (typeof window === 'undefined') return;
-
     if (window.YT && window.YT.Player) {
-      setIsYtApiReady(true);
+      queueMicrotask(() => setIsYtApiReady(true));
       return;
     }
-
     const scriptTag = document.getElementById('youtube-iframe-api');
     if (!scriptTag) {
       const tag = document.createElement('script');
@@ -102,7 +148,6 @@ export default function DualVinylMixer({
       const firstScript = document.getElementsByTagName('script')[0];
       firstScript?.parentNode?.insertBefore(tag, firstScript);
     }
-
     const prevOnReady = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
       if (prevOnReady) prevOnReady();
@@ -110,23 +155,15 @@ export default function DualVinylMixer({
     };
   }, []);
 
-  // Initialize YouTube Iframe Players for Deck A and Deck B
+  // Init YouTube Players
   useEffect(() => {
     if (!isYtApiReady || typeof window === 'undefined' || !window.YT) return;
-
-    // Deck A YT Player
     if (!ytPlayerA.current && document.getElementById('mixer-yt-deck-a')) {
       try {
         ytPlayerA.current = new window.YT.Player('mixer-yt-deck-a', {
           height: '1',
           width: '1',
-          playerVars: {
-            autoplay: 0,
-            controls: 0,
-            playsinline: 1,
-            rel: 0,
-            origin: window.location.origin,
-          },
+          playerVars: { autoplay: 0, controls: 0, playsinline: 1, rel: 0, origin: window.location.origin },
           events: {
             onStateChange: (e: { data: number }) => {
               if (e.data === 1) setIsPlayingA(true);
@@ -134,24 +171,14 @@ export default function DualVinylMixer({
             },
           },
         });
-      } catch (err) {
-        console.warn('Mixer YT Player A init:', err);
-      }
+      } catch {}
     }
-
-    // Deck B YT Player
     if (!ytPlayerB.current && document.getElementById('mixer-yt-deck-b')) {
       try {
         ytPlayerB.current = new window.YT.Player('mixer-yt-deck-b', {
           height: '1',
           width: '1',
-          playerVars: {
-            autoplay: 0,
-            controls: 0,
-            playsinline: 1,
-            rel: 0,
-            origin: window.location.origin,
-          },
+          playerVars: { autoplay: 0, controls: 0, playsinline: 1, rel: 0, origin: window.location.origin },
           events: {
             onStateChange: (e: { data: number }) => {
               if (e.data === 1) setIsPlayingB(true);
@@ -159,108 +186,290 @@ export default function DualVinylMixer({
             },
           },
         });
-      } catch (err) {
-        console.warn('Mixer YT Player B init:', err);
-      }
+      } catch {}
     }
   }, [isYtApiReady]);
 
-  // Synchronize Volumes (Combined Deck Volume * Crossfader Gain)
+  // Master Gain
   useEffect(() => {
-    const { gainA, gainB } = getGains(crossfader);
+    setMasterOutputGain(masterVolume);
+  }, [masterVolume]);
 
-    // Deck A
-    const effectiveVolA = Math.max(0, Math.min(1, volumeA * gainA));
-    const perceptualA = volumeToGain(effectiveVolA);
-    if (localAudioRefA.current) {
-      localAudioRefA.current.volume = perceptualA;
+  // Synchronize Channel Gains + Crossfader
+  useEffect(() => {
+    const { gainA, gainB } = computeCrossfadeGains(crossfader, cfCurve);
+    const effA = Math.max(0, Math.min(1, volumeA * gainA));
+    const effB = Math.max(0, Math.min(1, volumeB * gainB));
+    const percA = volumeToGain(effA);
+    const percB = volumeToGain(effB);
+
+    if (chainRefA.current) {
+      chainRefA.current.setOutputGain(percA);
+    } else if (localAudioRefA.current) {
+      localAudioRefA.current.volume = percA * masterVolume;
     }
     if (ytPlayerA.current && typeof ytPlayerA.current.setVolume === 'function') {
       try {
-        ytPlayerA.current.setVolume(Math.round(perceptualA * 100));
+        ytPlayerA.current.setVolume(Math.round(percA * masterVolume * 100));
       } catch {}
     }
 
-    // Deck B
-    const effectiveVolB = Math.max(0, Math.min(1, volumeB * gainB));
-    const perceptualB = volumeToGain(effectiveVolB);
-    if (localAudioRefB.current) {
-      localAudioRefB.current.volume = perceptualB;
+    if (chainRefB.current) {
+      chainRefB.current.setOutputGain(percB);
+    } else if (localAudioRefB.current) {
+      localAudioRefB.current.volume = percB * masterVolume;
     }
     if (ytPlayerB.current && typeof ytPlayerB.current.setVolume === 'function') {
       try {
-        ytPlayerB.current.setVolume(Math.round(perceptualB * 100));
+        ytPlayerB.current.setVolume(Math.round(percB * masterVolume * 100));
       } catch {}
     }
-  }, [volumeA, volumeB, crossfader, getGains]);
+  }, [volumeA, volumeB, crossfader, cfCurve, masterVolume]);
 
-  // Polling position timer for active decks
+  // Apply Web Audio DSP (Trim, EQ, Filter, FX) for Deck A & B
   useEffect(() => {
-    const timer = setInterval(() => {
-      // Deck A timer
+    if (!chainRefA.current) return;
+    chainRefA.current.setTrim(trimA);
+    chainRefA.current.setEq(eqA);
+    chainRefA.current.setFilter(filterA);
+    chainRefA.current.setFx(fxA, bpmA * rateA);
+  }, [trimA, eqA, filterA, fxA, bpmA, rateA]);
+
+  useEffect(() => {
+    if (!chainRefB.current) return;
+    chainRefB.current.setTrim(trimB);
+    chainRefB.current.setEq(eqB);
+    chainRefB.current.setFilter(filterB);
+    chainRefB.current.setFx(fxB, bpmB * rateB);
+  }, [trimB, eqB, filterB, fxB, bpmB, rateB]);
+
+  // Apply PlaybackRate + Nudge
+  useEffect(() => {
+    const r = Math.max(0.5, Math.min(1.5, rateA + (nudgeA ?? 0)));
+    if (localAudioRefA.current) {
+      localAudioRefA.current.playbackRate = r;
+    }
+    if (ytPlayerA.current && typeof ytPlayerA.current.setPlaybackRate === 'function') {
+      try {
+        ytPlayerA.current.setPlaybackRate(r);
+      } catch {}
+    }
+  }, [rateA, nudgeA]);
+
+  useEffect(() => {
+    const r = Math.max(0.5, Math.min(1.5, rateB + (nudgeB ?? 0)));
+    if (localAudioRefB.current) {
+      localAudioRefB.current.playbackRate = r;
+    }
+    if (ytPlayerB.current && typeof ytPlayerB.current.setPlaybackRate === 'function') {
+      try {
+        ytPlayerB.current.setPlaybackRate(r);
+      } catch {}
+    }
+  }, [rateB, nudgeB]);
+
+  // Auto-Mix Transition Loop
+  useEffect(() => {
+    if (!autoMixing) return;
+    const stepMs = 50;
+    const delta = (2 / (6000 / stepMs)) * (autoMixing === 'AtoB' ? 1 : -1);
+    const id = window.setInterval(() => {
+      setCrossfader((prev) => {
+        const next = prev + delta;
+        if (autoMixing === 'AtoB' && next >= 1) {
+          setAutoMixing(null);
+          return 1;
+        }
+        if (autoMixing === 'BtoA' && next <= -1) {
+          setAutoMixing(null);
+          return -1;
+        }
+        return next;
+      });
+    }, stepMs);
+    return () => window.clearInterval(id);
+  }, [autoMixing]);
+
+  // Seek Helpers
+  const seekA = useCallback(
+    (secs: number) => {
+      const clamped = Math.max(0, Math.min(durationA || 300, secs));
+      setCurrentTimeA(clamped);
+      if (trackA?.source === 'local' && localAudioRefA.current) {
+        localAudioRefA.current.currentTime = clamped;
+      } else if (ytPlayerA.current && typeof ytPlayerA.current.seekTo === 'function') {
+        try {
+          ytPlayerA.current.seekTo(clamped, true);
+        } catch {}
+      }
+    },
+    [durationA, trackA]
+  );
+
+  const seekB = useCallback(
+    (secs: number) => {
+      const clamped = Math.max(0, Math.min(durationB || 300, secs));
+      setCurrentTimeB(clamped);
+      if (trackB?.source === 'local' && localAudioRefB.current) {
+        localAudioRefB.current.currentTime = clamped;
+      } else if (ytPlayerB.current && typeof ytPlayerB.current.seekTo === 'function') {
+        try {
+          ytPlayerB.current.seekTo(clamped, true);
+        } catch {}
+      }
+    },
+    [durationB, trackB]
+  );
+
+  // Fast Polling for Time, Auto-Loops, & Live VU Meters
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      // Deck A time & loop check
       if (isPlayingA) {
+        let t = currentTimeA;
         if (trackA?.source === 'local' && localAudioRefA.current) {
-          setCurrentTimeA(localAudioRefA.current.currentTime);
-          if (localAudioRefA.current.duration) {
-            setDurationA(localAudioRefA.current.duration);
-          }
+          t = localAudioRefA.current.currentTime;
+          setCurrentTimeA(t);
+          if (localAudioRefA.current.duration) setDurationA(localAudioRefA.current.duration);
         } else if (ytPlayerA.current && typeof ytPlayerA.current.getCurrentTime === 'function') {
           try {
-            const t = ytPlayerA.current.getCurrentTime();
-            if (typeof t === 'number') setCurrentTimeA(t);
+            const ytT = ytPlayerA.current.getCurrentTime();
+            if (typeof ytT === 'number') {
+              t = ytT;
+              setCurrentTimeA(ytT);
+            }
             const d = ytPlayerA.current.getDuration();
             if (typeof d === 'number' && d > 0) setDurationA(d);
           } catch {}
         }
+        if (loopA.active && t >= loopA.end) {
+          seekA(loopA.start);
+        }
       }
 
-      // Deck B timer
+      // Deck B time & loop check
       if (isPlayingB) {
+        let t = currentTimeB;
         if (trackB?.source === 'local' && localAudioRefB.current) {
-          setCurrentTimeB(localAudioRefB.current.currentTime);
-          if (localAudioRefB.current.duration) {
-            setDurationB(localAudioRefB.current.duration);
-          }
+          t = localAudioRefB.current.currentTime;
+          setCurrentTimeB(t);
+          if (localAudioRefB.current.duration) setDurationB(localAudioRefB.current.duration);
         } else if (ytPlayerB.current && typeof ytPlayerB.current.getCurrentTime === 'function') {
           try {
-            const t = ytPlayerB.current.getCurrentTime();
-            if (typeof t === 'number') setCurrentTimeB(t);
+            const ytT = ytPlayerB.current.getCurrentTime();
+            if (typeof ytT === 'number') {
+              t = ytT;
+              setCurrentTimeB(ytT);
+            }
             const d = ytPlayerB.current.getDuration();
             if (typeof d === 'number' && d > 0) setDurationB(d);
           } catch {}
         }
+        if (loopB.active && t >= loopB.end) {
+          seekB(loopB.start);
+        }
       }
-    }, 400);
 
-    return () => clearInterval(timer);
-  }, [isPlayingA, isPlayingB, trackA, trackB]);
+      // VU meters
+      const levelA = chainRefA.current
+        ? chainRefA.current.getVuLevel()
+        : isPlayingA
+        ? volumeA * 0.65
+        : 0;
+      const levelB = chainRefB.current
+        ? chainRefB.current.getVuLevel()
+        : isPlayingB
+        ? volumeB * 0.65
+        : 0;
+      setVuA(levelA);
+      setVuB(levelB);
+      setVuMaster(
+        chainRefA.current || chainRefB.current
+          ? getMasterVuLevel()
+          : Math.max(levelA, levelB)
+      );
+    }, 80);
 
-  // -------------------------------------------------------------
-  // DECK A PLAYBACK ACTIONS
-  // -------------------------------------------------------------
+    return () => window.clearInterval(timer);
+  }, [
+    isPlayingA,
+    isPlayingB,
+    trackA,
+    trackB,
+    loopA,
+    loopB,
+    seekA,
+    seekB,
+    currentTimeA,
+    currentTimeB,
+    volumeA,
+    volumeB,
+  ]);
+
+  // Load Track A & B
   const loadTrackA = (newTrack: TrackInfo) => {
     setTrackA(newTrack);
     setCurrentTimeA(0);
     setErrorA(null);
     setIsLoadingA(false);
     setIsPlayingA(false);
-
-    if (newTrack.duration && newTrack.duration > 0) {
-      setDurationA(newTrack.duration);
-    }
+    setMainCueA(0);
+    setHotCuesA([null, null, null, null]);
+    setLoopA(DEFAULT_LOOP);
+    setPeaksA(makeFallbackPeaks(newTrack.id || newTrack.title));
+    if (newTrack.duration && newTrack.duration > 0) setDurationA(newTrack.duration);
 
     if (newTrack.source === 'local' && newTrack.sourceUrl) {
       if (!localAudioRefA.current) {
         localAudioRefA.current = new Audio();
+        localAudioRefA.current.crossOrigin = 'anonymous';
       }
       localAudioRefA.current.src = newTrack.sourceUrl;
       localAudioRefA.current.currentTime = 0;
+      chainRefA.current = DjDeckChain.attach(localAudioRefA.current);
+      analyzeAudioTrack(newTrack.sourceUrl).then((info) => {
+        if (info) {
+          setBpmA(info.bpm);
+          setPeaksA(info.peaks);
+        }
+      });
     } else if (ytPlayerA.current && typeof ytPlayerA.current.cueVideoById === 'function') {
       try {
         ytPlayerA.current.cueVideoById({ videoId: newTrack.id, startSeconds: 0 });
-      } catch (err) {
-        console.warn('Error loading video on Deck A:', err);
+      } catch {}
+    }
+  };
+
+  const loadTrackB = (newTrack: TrackInfo) => {
+    setTrackB(newTrack);
+    setCurrentTimeB(0);
+    setErrorB(null);
+    setIsLoadingB(false);
+    setIsPlayingB(false);
+    setMainCueB(0);
+    setHotCuesB([null, null, null, null]);
+    setLoopB(DEFAULT_LOOP);
+    setPeaksB(makeFallbackPeaks(newTrack.id || newTrack.title));
+    if (newTrack.duration && newTrack.duration > 0) setDurationB(newTrack.duration);
+
+    if (newTrack.source === 'local' && newTrack.sourceUrl) {
+      if (!localAudioRefB.current) {
+        localAudioRefB.current = new Audio();
+        localAudioRefB.current.crossOrigin = 'anonymous';
       }
+      localAudioRefB.current.src = newTrack.sourceUrl;
+      localAudioRefB.current.currentTime = 0;
+      chainRefB.current = DjDeckChain.attach(localAudioRefB.current);
+      analyzeAudioTrack(newTrack.sourceUrl).then((info) => {
+        if (info) {
+          setBpmB(info.bpm);
+          setPeaksB(info.peaks);
+        }
+      });
+    } else if (ytPlayerB.current && typeof ytPlayerB.current.cueVideoById === 'function') {
+      try {
+        ytPlayerB.current.cueVideoById({ videoId: newTrack.id, startSeconds: 0 });
+      } catch {}
     }
   };
 
@@ -269,22 +478,19 @@ export default function DualVinylMixer({
       setSelectorDeck('Deck A');
       return;
     }
-
     try {
       if (isPlayingA) {
-        if (trackA.source === 'local' && localAudioRefA.current) {
-          localAudioRefA.current.pause();
-        } else if (ytPlayerA.current && typeof ytPlayerA.current.pauseVideo === 'function') {
-          ytPlayerA.current.pauseVideo();
-        }
+        if (trackA.source === 'local' && localAudioRefA.current) localAudioRefA.current.pause();
+        else ytPlayerA.current?.pauseVideo?.();
         setIsPlayingA(false);
       } else {
         setIsLoadingA(true);
         if (trackA.source === 'local' && localAudioRefA.current) {
+          if (!chainRefA.current) chainRefA.current = DjDeckChain.attach(localAudioRefA.current);
           await localAudioRefA.current.play();
           setIsPlayingA(true);
-        } else if (ytPlayerA.current && typeof ytPlayerA.current.playVideo === 'function') {
-          ytPlayerA.current.playVideo();
+        } else {
+          ytPlayerA.current?.playVideo?.();
           setIsPlayingA(true);
         }
         setIsLoadingA(false);
@@ -296,72 +502,24 @@ export default function DualVinylMixer({
     }
   };
 
-  const seekA = (secs: number) => {
-    const clamped = Math.max(0, Math.min(durationA || 300, secs));
-    setCurrentTimeA(clamped);
-
-    if (trackA?.source === 'local' && localAudioRefA.current) {
-      localAudioRefA.current.currentTime = clamped;
-    } else if (ytPlayerA.current && typeof ytPlayerA.current.seekTo === 'function') {
-      try {
-        ytPlayerA.current.seekTo(clamped, true);
-      } catch {}
-    }
-  };
-
-  const rewindA = () => seekA(currentTimeA - 5);
-  const forwardA = () => seekA(currentTimeA + 5);
-
-  // -------------------------------------------------------------
-  // DECK B PLAYBACK ACTIONS
-  // -------------------------------------------------------------
-  const loadTrackB = (newTrack: TrackInfo) => {
-    setTrackB(newTrack);
-    setCurrentTimeB(0);
-    setErrorB(null);
-    setIsLoadingB(false);
-    setIsPlayingB(false);
-
-    if (newTrack.duration && newTrack.duration > 0) {
-      setDurationB(newTrack.duration);
-    }
-
-    if (newTrack.source === 'local' && newTrack.sourceUrl) {
-      if (!localAudioRefB.current) {
-        localAudioRefB.current = new Audio();
-      }
-      localAudioRefB.current.src = newTrack.sourceUrl;
-      localAudioRefB.current.currentTime = 0;
-    } else if (ytPlayerB.current && typeof ytPlayerB.current.cueVideoById === 'function') {
-      try {
-        ytPlayerB.current.cueVideoById({ videoId: newTrack.id, startSeconds: 0 });
-      } catch (err) {
-        console.warn('Error loading video on Deck B:', err);
-      }
-    }
-  };
-
   const togglePlayB = async () => {
     if (!trackB) {
       setSelectorDeck('Deck B');
       return;
     }
-
     try {
       if (isPlayingB) {
-        if (trackB.source === 'local' && localAudioRefB.current) {
-          localAudioRefB.current.pause();
-        } else if (ytPlayerB.current && typeof ytPlayerB.current.pauseVideo === 'function') {
-          ytPlayerB.current.pauseVideo();
-        }
+        if (trackB.source === 'local' && localAudioRefB.current) localAudioRefB.current.pause();
+        else ytPlayerB.current?.pauseVideo?.();
         setIsPlayingB(false);
       } else {
         setIsLoadingB(true);
         if (trackB.source === 'local' && localAudioRefB.current) {
+          if (!chainRefB.current) chainRefB.current = DjDeckChain.attach(localAudioRefB.current);
           await localAudioRefB.current.play();
           setIsPlayingB(true);
-        } else if (ytPlayerB.current && typeof ytPlayerB.current.playVideo === 'function') {
-          ytPlayerB.current.playVideo();
+        } else {
+          ytPlayerB.current?.playVideo?.();
           setIsPlayingB(true);
         }
         setIsLoadingB(false);
@@ -373,27 +531,84 @@ export default function DualVinylMixer({
     }
   };
 
-  const seekB = (secs: number) => {
-    const clamped = Math.max(0, Math.min(durationB || 300, secs));
-    setCurrentTimeB(clamped);
-
-    if (trackB?.source === 'local' && localAudioRefB.current) {
-      localAudioRefB.current.currentTime = clamped;
-    } else if (ytPlayerB.current && typeof ytPlayerB.current.seekTo === 'function') {
-      try {
-        ytPlayerB.current.seekTo(clamped, true);
-      } catch {}
+  // Tap BPM Handlers
+  const handleTapBpm = (deck: 'A' | 'B') => {
+    const now = performance.now();
+    const ref = deck === 'A' ? tapTimesA : tapTimesB;
+    const prev = ref.current;
+    if (prev.length > 0 && now - prev[prev.length - 1] > 2000) {
+      ref.current = [now];
+      return;
+    }
+    ref.current = [...prev.slice(-5), now];
+    if (ref.current.length >= 2) {
+      const intervals: number[] = [];
+      for (let i = 1; i < ref.current.length; i++) {
+        intervals.push(ref.current[i] - ref.current[i - 1]);
+      }
+      const avgMs = intervals.reduce((a, b) => a + b, 0) / intervals.length;
+      const detected = Math.max(60, Math.min(200, Math.round(60000 / avgMs)));
+      if (deck === 'A') setBpmA(detected);
+      else setBpmB(detected);
     }
   };
 
-  const rewindB = () => seekB(currentTimeB - 5);
-  const forwardB = () => seekB(currentTimeB + 5);
+  // Sync BPM
+  const handleSync = (deck: 'A' | 'B') => {
+    if (deck === 'A') {
+      const targetBpm = bpmB * rateB;
+      const nextRate = Math.max(0.84, Math.min(1.16, targetBpm / bpmA));
+      setRateA(nextRate);
+    } else {
+      const targetBpm = bpmA * rateA;
+      const nextRate = Math.max(0.84, Math.min(1.16, targetBpm / bpmB));
+      setRateB(nextRate);
+    }
+  };
 
-  const resetCrossfader = () => setCrossfader(0);
+  // Hot Cue & Loop Helpers
+  const handleHotCue = (deck: 'A' | 'B', idx: number) => {
+    const cues = deck === 'A' ? hotCuesA : hotCuesB;
+    const setCues = deck === 'A' ? setHotCuesA : setHotCuesB;
+    const t = deck === 'A' ? currentTimeA : currentTimeB;
+    const existing = cues[idx];
+    if (!existing) {
+      const next = [...cues];
+      next[idx] = { time: t, color: CUE_COLORS[idx] };
+      setCues(next);
+    } else {
+      if (deck === 'A') {
+        seekA(existing.time);
+        if (!isPlayingA) togglePlayA();
+      } else {
+        seekB(existing.time);
+        if (!isPlayingB) togglePlayB();
+      }
+    }
+  };
+
+  const triggerLoop = (deck: 'A' | 'B', beats: number) => {
+    const bpm = (deck === 'A' ? bpmA * rateA : bpmB * rateB) || 120;
+    const t = deck === 'A' ? currentTimeA : currentTimeB;
+    const dur = (60 / bpm) * beats;
+    const nextLoop: LoopState = { active: true, start: t, end: t + dur, beats };
+    if (deck === 'A') setLoopA(nextLoop);
+    else setLoopB(nextLoop);
+  };
+
+  const scaleLoop = (deck: 'A' | 'B', factor: 0.5 | 2) => {
+    const loop = deck === 'A' ? loopA : loopB;
+    if (!loop.active) return;
+    const nextBeats = Math.max(0.25, Math.min(16, loop.beats * factor));
+    const nextEnd = loop.start + (loop.end - loop.start) * factor;
+    const next = { ...loop, beats: nextBeats, end: nextEnd };
+    if (deck === 'A') setLoopA(next);
+    else setLoopB(next);
+  };
 
   return (
     <div
-      className={`rounded-2xl bg-[#141414] border border-[#242424] p-4 sm:p-5 shadow-2xl flex flex-col gap-4 relative overflow-hidden ${className}`}
+      className={`rounded-2xl bg-[#101013] border border-[#24242b] p-3.5 sm:p-5 shadow-2xl flex flex-col gap-3.5 relative overflow-hidden ${className}`}
     >
       {/* Hidden YouTube Iframe Targets */}
       <div className="absolute -left-[9999px] -top-[9999px] pointer-events-none opacity-0">
@@ -401,392 +616,617 @@ export default function DualVinylMixer({
         <div id="mixer-yt-deck-b" />
       </div>
 
-      {/* Subtle ambient shading */}
-      <div className="absolute top-0 right-0 w-72 h-72 bg-white/[0.02] rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-0 left-0 w-72 h-72 bg-white/[0.02] rounded-full blur-3xl pointer-events-none" />
-
-      {/* Header - Minimal Black & Grey */}
-      <div className="flex items-center justify-between border-b border-[#242424] pb-3 z-10">
+      {/* ============================================================= */}
+      {/* PRO HEADER BAR                                                */}
+      {/* ============================================================= */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#222229] pb-3 z-10">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-[#222222] border border-[#333333] flex items-center justify-center text-zinc-300 shadow-md">
+          <div className="w-8 h-8 rounded-lg bg-[#1d1d24] border border-[#32323d] flex items-center justify-center text-sky-400 shadow-md">
             <MixerSlidersIcon className="w-4 h-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm sm:text-base font-bold tracking-tight text-white flex items-center gap-1.5">
-                Dual Vinyl Music Mixer
+              <h2 className="text-sm sm:text-base font-black tracking-tight text-white">
+                Dual Vinyl Pro DJ
               </h2>
+              <span className="px-1.5 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-[9px] font-bold text-sky-300 uppercase">
+                VirtualDJ Engine
+              </span>
             </div>
-            <p className="text-[11px] text-[#888888]">
-              Independent two-deck audio engine • Mix any song concurrently
+            <p className="text-[11px] text-zinc-400">
+              3-Band Isolator EQ • Sweep Filter • BPM Sync • Hot Cues • Loops • FX • 8-Pad Sampler
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* View Mode + Master + Sampler */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex bg-[#18181d] border border-[#2b2b34] rounded-lg p-0.5 text-[10px] font-bold">
+            {(['pro', 'performance', 'compact'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setViewMode(m)}
+                className={`px-2.5 py-1 rounded-md capitalize cursor-pointer transition ${
+                  viewMode === m ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
-            onClick={resetCrossfader}
-            className="text-[10px] px-3 py-1.5 rounded-full bg-[#1c1c1c] hover:bg-[#282828] text-[#888888] hover:text-white border border-[#2e2e2e] transition-colors cursor-pointer font-bold tracking-tight"
-            title="Reset crossfader to center (50/50)"
+            onClick={() => setShowSampler((s) => !s)}
+            className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold uppercase border cursor-pointer transition ${
+              showSampler
+                ? 'bg-amber-500/20 border-amber-400 text-amber-300'
+                : 'bg-[#1a1a20] border-[#2e2e38] text-zinc-300 hover:text-white'
+            }`}
           >
-            Center Mix (50/50)
+            Sampler
           </button>
+
+          {/* Master Volume + Mini VU */}
+          <div className="flex items-center gap-2 bg-[#18181d] border border-[#2b2b34] rounded-lg px-2.5 py-1">
+            <span className="text-[9px] font-bold uppercase text-zinc-400">Master</span>
+            <input
+              type="range"
+              min={0}
+              max={1.2}
+              step={0.02}
+              value={masterVolume}
+              onChange={(e) => setMasterVolume(Number(e.target.value))}
+              className="w-16 accent-white"
+              title="Master Output Volume"
+            />
+            <div className="w-10 h-2 bg-zinc-900 rounded-full overflow-hidden border border-zinc-800">
+              <div
+                className="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-75"
+                style={{ width: `${Math.round(vuMaster * 100)}%` }}
+              />
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* ------------------------------------------------------------- */}
-      {/* TWO DECKS SIDE BY SIDE (Minimal Black & Grey)                 */}
-      {/* ------------------------------------------------------------- */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 z-10">
-        {/* ========================================================= */}
-        {/* DECK A — LEFT TURNTABLE                                   */}
-        {/* ========================================================= */}
-        <div className="flex flex-col items-center bg-[#181818] border border-[#262626] hover:border-[#383838] rounded-2xl p-4 transition-all shadow-lg relative group">
-          {/* Deck Badge & Song Selection Button */}
-          <div className="w-full flex items-center justify-between mb-3">
-            <span className="px-2.5 py-0.5 rounded-full bg-[#222222] text-zinc-300 border border-[#383838] text-[10px] font-bold tracking-wider uppercase">
-              DECK A
-            </span>
-
-            <button
-              type="button"
-              onClick={() => setSelectorDeck('Deck A')}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#222222] hover:bg-[#2c2c2c] text-[#a1a1aa] hover:text-white border border-[#333333] text-[11px] font-semibold transition-all cursor-pointer shadow-sm"
-            >
-              <FolderIcon className="w-3.5 h-3.5" />
-              <span>{trackA ? 'Change Track' : 'Load Song'}</span>
-            </button>
+      {/* ============================================================= */}
+      {/* DUAL STACKED WAVEFORM & CUE STRIP                             */}
+      {/* ============================================================= */}
+      {viewMode !== 'compact' && (
+        <div className="bg-[#141418] border border-[#24242c] rounded-xl p-2.5 space-y-1.5 z-10">
+          {/* Deck A Waveform */}
+          <div
+            onClick={(e) => {
+              if (!trackA || !durationA) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+              seekA(pct * durationA);
+            }}
+            className="relative h-8 bg-[#0c0c0f] rounded-lg overflow-hidden flex items-center gap-[2px] px-1 cursor-pointer border border-[#22222a]"
+            title="Click to seek Deck A"
+          >
+            {peaksA.map((p, i) => {
+              const pct = i / peaksA.length;
+              const playPct = durationA > 0 ? currentTimeA / durationA : 0;
+              const passed = pct <= playPct;
+              return (
+                <div
+                  key={i}
+                  className="flex-1 rounded-full transition-colors"
+                  style={{
+                    height: `${Math.max(14, p * 92)}%`,
+                    backgroundColor: passed ? '#38bdf8' : '#26323d',
+                  }}
+                />
+              );
+            })}
+            {loopA.active && durationA > 0 && (
+              <div
+                className="absolute top-0 bottom-0 bg-emerald-400/20 border-x border-emerald-400 pointer-events-none"
+                style={{
+                  left: `${(loopA.start / durationA) * 100}%`,
+                  width: `${Math.max(1, ((loopA.end - loopA.start) / durationA) * 100)}%`,
+                }}
+              />
+            )}
+            {hotCuesA.map(
+              (c, idx) =>
+                c &&
+                durationA > 0 && (
+                  <div
+                    key={idx}
+                    className="absolute top-0 bottom-0 w-0.5 pointer-events-none"
+                    style={{ left: `${(c.time / durationA) * 100}%`, backgroundColor: c.color }}
+                  />
+                )
+            )}
           </div>
 
-          {/* Vinyl Record */}
-          <div className="relative my-2">
-            <div
-              className={`w-36 h-36 sm:w-44 sm:h-44 rounded-full relative flex items-center justify-center vinyl-grooves transition-shadow duration-300 ${
-                isPlayingA
-                  ? 'vinyl-rotating shadow-2xl shadow-black ring-1 ring-zinc-500/50'
-                  : 'vinyl-paused ring-1 ring-[#282828]'
-              }`}
-            >
-              {/* Surface Sheen Reflection */}
-              <div className="absolute inset-0 rounded-full vinyl-sheen-overlay pointer-events-none" />
-
-              {/* Center Vinyl Label */}
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full relative overflow-hidden bg-gradient-to-br from-[#1a1a1a] to-[#0e0e0e] border-2 border-[#333333] flex items-center justify-center shadow-inner">
-                {trackA?.artworkUrl ? (
-                  <Image
-                    src={trackA.artworkUrl}
-                    alt={trackA.title}
-                    fill
-                    className="object-cover"
-                    unoptimized
+          {/* Deck B Waveform */}
+          <div
+            onClick={(e) => {
+              if (!trackB || !durationB) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+              seekB(pct * durationB);
+            }}
+            className="relative h-8 bg-[#0c0c0f] rounded-lg overflow-hidden flex items-center gap-[2px] px-1 cursor-pointer border border-[#22222a]"
+            title="Click to seek Deck B"
+          >
+            {peaksB.map((p, i) => {
+              const pct = i / peaksB.length;
+              const playPct = durationB > 0 ? currentTimeB / durationB : 0;
+              const passed = pct <= playPct;
+              return (
+                <div
+                  key={i}
+                  className="flex-1 rounded-full transition-colors"
+                  style={{
+                    height: `${Math.max(14, p * 92)}%`,
+                    backgroundColor: passed ? '#fb7185' : '#3a262c',
+                  }}
+                />
+              );
+            })}
+            {loopB.active && durationB > 0 && (
+              <div
+                className="absolute top-0 bottom-0 bg-emerald-400/20 border-x border-emerald-400 pointer-events-none"
+                style={{
+                  left: `${(loopB.start / durationB) * 100}%`,
+                  width: `${Math.max(1, ((loopB.end - loopB.start) / durationB) * 100)}%`,
+                }}
+              />
+            )}
+            {hotCuesB.map(
+              (c, idx) =>
+                c &&
+                durationB > 0 && (
+                  <div
+                    key={idx}
+                    className="absolute top-0 bottom-0 w-0.5 pointer-events-none"
+                    style={{ left: `${(c.time / durationB) * 100}%`, backgroundColor: c.color }}
                   />
-                ) : (
-                  <div className="flex flex-col items-center justify-center text-center p-1 select-none pointer-events-none">
-                    <span className="text-[9px] font-black text-zinc-300 tracking-wider uppercase leading-none">
-                      DECK A
-                    </span>
-                    <span className="text-[7px] text-[#666666] tracking-tighter mt-0.5 font-mono">
-                      33 RPM
-                    </span>
+                )
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================= */}
+      {/* 8-PAD DJ SAMPLER DRAWER                                       */}
+      {/* ============================================================= */}
+      {showSampler && (
+        <div className="bg-[#15151a] border border-amber-500/25 rounded-xl p-3 space-y-2 z-10">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+              8-Pad Pro DJ Sampler
+            </span>
+            <div className="flex items-center gap-2 text-[10px] text-zinc-400">
+              <span>Vol</span>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={samplerVolume}
+                onChange={(e) => setSamplerVolume(Number(e.target.value))}
+                className="w-20 accent-amber-400"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+            {SAMPLER_PADS.map((pad) => (
+              <button
+                key={pad.id}
+                type="button"
+                onClick={() => triggerSamplerPad(pad.id, samplerVolume)}
+                className="py-2 px-1 rounded-lg text-[10px] font-bold text-white border transition active:scale-95 cursor-pointer"
+                style={{
+                  backgroundColor: `${pad.color}22`,
+                  borderColor: `${pad.color}66`,
+                }}
+              >
+                {pad.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================= */}
+      {/* MAIN CONSOLE: DECK A | CENTER MIXER | DECK B                  */}
+      {/* ============================================================= */}
+      <div
+        className={`grid gap-3.5 z-10 ${
+          viewMode === 'pro'
+            ? 'grid-cols-1 lg:grid-cols-[1fr_250px_1fr]'
+            : 'grid-cols-1 md:grid-cols-2'
+        }`}
+      >
+        <DjDeckPanel
+          deckId="A"
+          accentColor="#38bdf8"
+          track={trackA}
+          isPlaying={isPlayingA}
+          isLoading={isLoadingA}
+          error={errorA}
+          currentTime={currentTimeA}
+          duration={durationA}
+          bpm={bpmA}
+          playbackRate={rateA}
+          mainCue={mainCueA}
+          hotCues={hotCuesA}
+          loop={loopA}
+          fx={fxA}
+          viewMode={viewMode}
+          onOpenSelector={() => setSelectorDeck('Deck A')}
+          onTogglePlay={togglePlayA}
+          onSeek={seekA}
+          onRateChange={setRateA}
+          onNudge={setNudgeA}
+          onSyncBpm={() => handleSync('A')}
+          onTapBpm={() => handleTapBpm('A')}
+          onMainCue={() => {
+            if (mainCueA !== null) seekA(mainCueA);
+            else setMainCueA(currentTimeA);
+          }}
+          onSetMainCue={() => setMainCueA(currentTimeA)}
+          onHotCueClick={(i) => handleHotCue('A', i)}
+          onClearHotCue={(i) => {
+            const next = [...hotCuesA];
+            next[i] = null;
+            setHotCuesA(next);
+          }}
+          onTriggerLoop={(b) => triggerLoop('A', b)}
+          onToggleLoop={() => setLoopA((l) => ({ ...l, active: !l.active }))}
+          onScaleLoop={(f) => scaleLoop('A', f)}
+          onFxChange={setFxA}
+        />
+
+        {/* CENTER 2-CHANNEL PRO MIXER STRIP (visible in Pro mode) */}
+        {viewMode === 'pro' && (
+          <div className="bg-[#15151a] border border-[#26262f] rounded-2xl p-3 flex flex-col justify-between gap-3 shadow-xl">
+            <div className="text-center text-[10px] font-black uppercase tracking-widest text-zinc-400 border-b border-[#24242c] pb-1.5">
+              2-CH MIXER
+            </div>
+
+            {/* Dual Channel EQ + Filter */}
+            <div className="grid grid-cols-2 gap-2.5">
+              {/* Channel A Controls */}
+              <div className="space-y-2 bg-[#111115] border border-[#222229] rounded-xl p-2">
+                <div className="text-[9px] font-black text-sky-400 text-center">CH A</div>
+
+                {/* Trim */}
+                <div className="space-y-0.5">
+                  <div className="flex justify-between text-[8px] text-zinc-500">
+                    <span>GAIN</span>
+                    <span>{Math.round(trimA * 100)}%</span>
                   </div>
-                )}
-                {/* Center Spindle Hole - Clean, No white emoji behind it */}
-                <div className="absolute w-3.5 h-3.5 rounded-full bg-[#080808] border border-[#3a3a3a] shadow-inner z-20 pointer-events-none" />
+                  <input
+                    type="range"
+                    min={0.3}
+                    max={1.8}
+                    step={0.05}
+                    value={trimA}
+                    onChange={(e) => setTrimA(Number(e.target.value))}
+                    className="w-full accent-sky-400"
+                  />
+                </div>
+
+                {/* 3-Band EQ + Kill */}
+                {(['high', 'mid', 'low'] as const).map((band) => {
+                  const killKey = band === 'high' ? 'killHigh' : band === 'mid' ? 'killMid' : 'killLow';
+                  const killed = eqA[killKey];
+                  return (
+                    <div key={band} className="space-y-0.5">
+                      <div className="flex items-center justify-between text-[8px]">
+                        <span className="uppercase text-zinc-400 font-bold">{band}</span>
+                        <button
+                          type="button"
+                          onClick={() => setEqA((s) => ({ ...s, [killKey]: !s[killKey] }))}
+                          className={`px-1 rounded text-[7px] font-black cursor-pointer ${
+                            killed ? 'bg-rose-500 text-white' : 'bg-zinc-800 text-zinc-400'
+                          }`}
+                          title={`Kill ${band}`}
+                        >
+                          K
+                        </button>
+                      </div>
+                      <input
+                        type="range"
+                        min={-1}
+                        max={1}
+                        step={0.05}
+                        value={eqA[band]}
+                        onChange={(e) => setEqA((s) => ({ ...s, [band]: Number(e.target.value) }))}
+                        onDoubleClick={() => setEqA((s) => ({ ...s, [band]: 0 }))}
+                        className="w-full accent-sky-400"
+                      />
+                    </div>
+                  );
+                })}
+
+                {/* Sweep Filter */}
+                <div className="space-y-0.5 pt-1 border-t border-[#222229]">
+                  <div className="flex justify-between text-[8px] text-zinc-400">
+                    <span>FILTER</span>
+                    <button
+                      type="button"
+                      onClick={() => setFilterA(0)}
+                      className="text-sky-400 cursor-pointer"
+                    >
+                      {filterA === 0 ? 'OFF' : filterA < 0 ? 'LPF' : 'HPF'}
+                    </button>
+                  </div>
+                  <input
+                    type="range"
+                    min={-1}
+                    max={1}
+                    step={0.05}
+                    value={filterA}
+                    onChange={(e) => setFilterA(Number(e.target.value))}
+                    className="w-full accent-sky-400"
+                  />
+                </div>
+              </div>
+
+              {/* Channel B Controls */}
+              <div className="space-y-2 bg-[#111115] border border-[#222229] rounded-xl p-2">
+                <div className="text-[9px] font-black text-rose-400 text-center">CH B</div>
+
+                {/* Trim */}
+                <div className="space-y-0.5">
+                  <div className="flex justify-between text-[8px] text-zinc-500">
+                    <span>GAIN</span>
+                    <span>{Math.round(trimB * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.3}
+                    max={1.8}
+                    step={0.05}
+                    value={trimB}
+                    onChange={(e) => setTrimB(Number(e.target.value))}
+                    className="w-full accent-rose-400"
+                  />
+                </div>
+
+                {/* 3-Band EQ + Kill */}
+                {(['high', 'mid', 'low'] as const).map((band) => {
+                  const killKey = band === 'high' ? 'killHigh' : band === 'mid' ? 'killMid' : 'killLow';
+                  const killed = eqB[killKey];
+                  return (
+                    <div key={band} className="space-y-0.5">
+                      <div className="flex items-center justify-between text-[8px]">
+                        <span className="uppercase text-zinc-400 font-bold">{band}</span>
+                        <button
+                          type="button"
+                          onClick={() => setEqB((s) => ({ ...s, [killKey]: !s[killKey] }))}
+                          className={`px-1 rounded text-[7px] font-black cursor-pointer ${
+                            killed ? 'bg-rose-500 text-white' : 'bg-zinc-800 text-zinc-400'
+                          }`}
+                          title={`Kill ${band}`}
+                        >
+                          K
+                        </button>
+                      </div>
+                      <input
+                        type="range"
+                        min={-1}
+                        max={1}
+                        step={0.05}
+                        value={eqB[band]}
+                        onChange={(e) => setEqB((s) => ({ ...s, [band]: Number(e.target.value) }))}
+                        onDoubleClick={() => setEqB((s) => ({ ...s, [band]: 0 }))}
+                        className="w-full accent-rose-400"
+                      />
+                    </div>
+                  );
+                })}
+
+                {/* Sweep Filter */}
+                <div className="space-y-0.5 pt-1 border-t border-[#222229]">
+                  <div className="flex justify-between text-[8px] text-zinc-400">
+                    <span>FILTER</span>
+                    <button
+                      type="button"
+                      onClick={() => setFilterB(0)}
+                      className="text-rose-400 cursor-pointer"
+                    >
+                      {filterB === 0 ? 'OFF' : filterB < 0 ? 'LPF' : 'HPF'}
+                    </button>
+                  </div>
+                  <input
+                    type="range"
+                    min={-1}
+                    max={1}
+                    step={0.05}
+                    value={filterB}
+                    onChange={(e) => setFilterB(Number(e.target.value))}
+                    className="w-full accent-rose-400"
+                  />
+                </div>
               </div>
             </div>
 
-            {/* Turntable Stylus / Tone Arm Indicator (Sleek Slate) */}
-            <div
-              className={`absolute top-0 right-2 w-1.5 h-16 bg-gradient-to-b from-[#666666] to-[#d4d4d8] rounded-full origin-top transition-transform duration-500 shadow-md ${
-                isPlayingA ? 'rotate-16' : '-rotate-12'
-              }`}
-            />
-          </div>
-
-          {/* Track Metadata Info */}
-          <div className="w-full text-center mt-2 px-1">
-            <p className="text-xs font-bold text-white truncate group-hover:text-zinc-200 transition-colors">
-              {trackA ? trackA.title : 'Ready to Mix • Deck A'}
-            </p>
-            <p className="text-[11px] text-[#888888] truncate mt-0.5">
-              {trackA ? trackA.artist : 'Click "Load Song" to choose track'}
-            </p>
-          </div>
-
-          {/* Progress / Seek Slider */}
-          <div className="w-full mt-3 space-y-1">
-            <div className="flex items-center justify-between text-[10px] text-[#777777] font-mono">
-              <span>{formatTime(currentTimeA)}</span>
-              <span>{formatTime(durationA)}</span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={durationA || 100}
-              step={1}
-              value={currentTimeA}
-              onChange={(e) => seekA(Number(e.target.value))}
-              disabled={!trackA}
-              className="w-full spotify-slider"
-              title="Seek position"
-            />
-          </div>
-
-          {/* Playback Controls (-5s, Play/Pause, +5s) */}
-          <div className="flex items-center justify-center gap-3 mt-3 w-full">
-            <button
-              type="button"
-              onClick={rewindA}
-              disabled={!trackA}
-              className="w-8 h-8 rounded-full bg-[#222222] hover:bg-[#2c2c2c] text-[#888888] hover:text-white flex items-center justify-center text-xs font-medium transition-colors cursor-pointer border border-[#333333] disabled:opacity-40"
-              title="Rewind 5 seconds"
-            >
-              -5s
-            </button>
-
-            <button
-              type="button"
-              onClick={togglePlayA}
-              className="w-11 h-11 rounded-full bg-white hover:bg-zinc-200 text-black font-bold flex items-center justify-center transition-transform hover:scale-105 active:scale-95 cursor-pointer shadow-lg shadow-white/10"
-              title={isPlayingA ? 'Pause Deck A' : 'Play Deck A'}
-            >
-              {isLoadingA ? (
-                <span className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
-              ) : isPlayingA ? (
-                <PauseIcon className="w-4 h-4 fill-current" />
-              ) : (
-                <PlayIcon className="w-4 h-4 fill-current ml-0.5" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={forwardA}
-              disabled={!trackA}
-              className="w-8 h-8 rounded-full bg-[#222222] hover:bg-[#2c2c2c] text-[#888888] hover:text-white flex items-center justify-center text-xs font-medium transition-colors cursor-pointer border border-[#333333] disabled:opacity-40"
-              title="Forward 5 seconds"
-            >
-              +5s
-            </button>
-          </div>
-
-          {/* Deck A Volume Slider */}
-          <div className="w-full mt-3 flex items-center gap-2 px-1">
-            <span className="text-[10px] text-[#888888] font-bold uppercase">Vol</span>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.01}
-              value={volumeA}
-              onChange={(e) => setVolumeA(Number(e.target.value))}
-              className="flex-1 spotify-slider"
-              title={`Deck A Volume: ${Math.round(volumeA * 100)}%`}
-            />
-            <span className="text-[10px] text-[#888888] font-mono w-7 text-right">
-              {Math.round(volumeA * 100)}%
-            </span>
-          </div>
-
-          {errorA && (
-            <p className="text-[10px] text-zinc-400 mt-1 font-semibold">{errorA}</p>
-          )}
-        </div>
-
-        {/* ========================================================= */}
-        {/* DECK B — RIGHT TURNTABLE                                  */}
-        {/* ========================================================= */}
-        <div className="flex flex-col items-center bg-[#181818] border border-[#262626] hover:border-[#383838] rounded-2xl p-4 transition-all shadow-lg relative group">
-          {/* Deck Badge & Song Selection Button */}
-          <div className="w-full flex items-center justify-between mb-3">
-            <span className="px-2.5 py-0.5 rounded-full bg-[#222222] text-zinc-300 border border-[#383838] text-[10px] font-bold tracking-wider uppercase">
-              DECK B
-            </span>
-
-            <button
-              type="button"
-              onClick={() => setSelectorDeck('Deck B')}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#222222] hover:bg-[#2c2c2c] text-[#a1a1aa] hover:text-white border border-[#333333] text-[11px] font-semibold transition-all cursor-pointer shadow-sm"
-            >
-              <FolderIcon className="w-3.5 h-3.5" />
-              <span>{trackB ? 'Change Track' : 'Load Song'}</span>
-            </button>
-          </div>
-
-          {/* Vinyl Record */}
-          <div className="relative my-2">
-            <div
-              className={`w-36 h-36 sm:w-44 sm:h-44 rounded-full relative flex items-center justify-center vinyl-grooves transition-shadow duration-300 ${
-                isPlayingB
-                  ? 'vinyl-rotating shadow-2xl shadow-black ring-1 ring-zinc-500/50'
-                  : 'vinyl-paused ring-1 ring-[#282828]'
-              }`}
-            >
-              {/* Surface Sheen Reflection */}
-              <div className="absolute inset-0 rounded-full vinyl-sheen-overlay pointer-events-none" />
-
-              {/* Center Vinyl Label */}
-              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full relative overflow-hidden bg-gradient-to-br from-[#1a1a1a] to-[#0e0e0e] border-2 border-[#333333] flex items-center justify-center shadow-inner">
-                {trackB?.artworkUrl ? (
-                  <Image
-                    src={trackB.artworkUrl}
-                    alt={trackB.title}
-                    fill
-                    className="object-cover"
-                    unoptimized
+            {/* Vertical Channel Volume Faders + Live Dual VU */}
+            <div className="flex items-center justify-around bg-[#111115] border border-[#222229] rounded-xl py-2.5 px-2">
+              <div className="flex items-center gap-2">
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={volumeA}
+                  onChange={(e) => setVolumeA(Number(e.target.value))}
+                  className="h-24 w-2 accent-sky-400 cursor-pointer"
+                  style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
+                  title={`Deck A Volume: ${Math.round(volumeA * 100)}%`}
+                />
+                <div className="w-2 h-24 bg-zinc-900 rounded-full overflow-hidden flex flex-col justify-end border border-zinc-800">
+                  <div
+                    className="w-full bg-gradient-to-t from-emerald-400 via-amber-400 to-rose-500 transition-all duration-75"
+                    style={{ height: `${Math.round(vuA * 100)}%` }}
                   />
-                ) : (
-                  <div className="flex flex-col items-center justify-center text-center p-1 select-none pointer-events-none">
-                    <span className="text-[9px] font-black text-zinc-300 tracking-wider uppercase leading-none">
-                      DECK B
-                    </span>
-                    <span className="text-[7px] text-[#666666] tracking-tighter mt-0.5 font-mono">
-                      33 RPM
-                    </span>
-                  </div>
-                )}
-                {/* Center Spindle Hole - Clean, No white emoji behind it */}
-                <div className="absolute w-3.5 h-3.5 rounded-full bg-[#080808] border border-[#3a3a3a] shadow-inner z-20 pointer-events-none" />
+                </div>
+              </div>
+
+              <div className="flex flex-col items-center gap-1 text-[8px] font-mono text-zinc-500">
+                <span>VOL</span>
+                <span className="text-sky-400">{Math.round(volumeA * 100)}%</span>
+                <span className="text-rose-400">{Math.round(volumeB * 100)}%</span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="w-2 h-24 bg-zinc-900 rounded-full overflow-hidden flex flex-col justify-end border border-zinc-800">
+                  <div
+                    className="w-full bg-gradient-to-t from-emerald-400 via-amber-400 to-rose-500 transition-all duration-75"
+                    style={{ height: `${Math.round(vuB * 100)}%` }}
+                  />
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={volumeB}
+                  onChange={(e) => setVolumeB(Number(e.target.value))}
+                  className="h-24 w-2 accent-rose-400 cursor-pointer"
+                  style={{ writingMode: 'vertical-lr', direction: 'rtl' }}
+                  title={`Deck B Volume: ${Math.round(volumeB * 100)}%`}
+                />
               </div>
             </div>
-
-            {/* Turntable Stylus / Tone Arm Indicator (Sleek Slate) */}
-            <div
-              className={`absolute top-0 right-2 w-1.5 h-16 bg-gradient-to-b from-[#666666] to-[#d4d4d8] rounded-full origin-top transition-transform duration-500 shadow-md ${
-                isPlayingB ? 'rotate-16' : '-rotate-12'
-              }`}
-            />
           </div>
+        )}
 
-          {/* Track Metadata Info */}
-          <div className="w-full text-center mt-2 px-1">
-            <p className="text-xs font-bold text-white truncate group-hover:text-zinc-200 transition-colors">
-              {trackB ? trackB.title : 'Ready to Mix • Deck B'}
-            </p>
-            <p className="text-[11px] text-[#888888] truncate mt-0.5">
-              {trackB ? trackB.artist : 'Click "Load Song" to choose track'}
-            </p>
-          </div>
-
-          {/* Progress / Seek Slider */}
-          <div className="w-full mt-3 space-y-1">
-            <div className="flex items-center justify-between text-[10px] text-[#777777] font-mono">
-              <span>{formatTime(currentTimeB)}</span>
-              <span>{formatTime(durationB)}</span>
-            </div>
-            <input
-              type="range"
-              min={0}
-              max={durationB || 100}
-              step={1}
-              value={currentTimeB}
-              onChange={(e) => seekB(Number(e.target.value))}
-              disabled={!trackB}
-              className="w-full spotify-slider"
-              title="Seek position"
-            />
-          </div>
-
-          {/* Playback Controls (-5s, Play/Pause, +5s) */}
-          <div className="flex items-center justify-center gap-3 mt-3 w-full">
-            <button
-              type="button"
-              onClick={rewindB}
-              disabled={!trackB}
-              className="w-8 h-8 rounded-full bg-[#222222] hover:bg-[#2c2c2c] text-[#888888] hover:text-white flex items-center justify-center text-xs font-medium transition-colors cursor-pointer border border-[#333333] disabled:opacity-40"
-              title="Rewind 5 seconds"
-            >
-              -5s
-            </button>
-
-            <button
-              type="button"
-              onClick={togglePlayB}
-              className="w-11 h-11 rounded-full bg-white hover:bg-zinc-200 text-black font-bold flex items-center justify-center transition-transform hover:scale-105 active:scale-95 cursor-pointer shadow-lg shadow-white/10"
-              title={isPlayingB ? 'Pause Deck B' : 'Play Deck B'}
-            >
-              {isLoadingB ? (
-                <span className="w-4 h-4 border-2 border-black border-t-transparent rounded-full animate-spin" />
-              ) : isPlayingB ? (
-                <PauseIcon className="w-4 h-4 fill-current" />
-              ) : (
-                <PlayIcon className="w-4 h-4 fill-current ml-0.5" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={forwardB}
-              disabled={!trackB}
-              className="w-8 h-8 rounded-full bg-[#222222] hover:bg-[#2c2c2c] text-[#888888] hover:text-white flex items-center justify-center text-xs font-medium transition-colors cursor-pointer border border-[#333333] disabled:opacity-40"
-              title="Forward 5 seconds"
-            >
-              +5s
-            </button>
-          </div>
-
-          {/* Deck B Volume Slider */}
-          <div className="w-full mt-3 flex items-center gap-2 px-1">
-            <span className="text-[10px] text-[#888888] font-bold uppercase">Vol</span>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.01}
-              value={volumeB}
-              onChange={(e) => setVolumeB(Number(e.target.value))}
-              className="flex-1 spotify-slider"
-              title={`Deck B Volume: ${Math.round(volumeB * 100)}%`}
-            />
-            <span className="text-[10px] text-[#888888] font-mono w-7 text-right">
-              {Math.round(volumeB * 100)}%
-            </span>
-          </div>
-
-          {errorB && (
-            <p className="text-[10px] text-zinc-400 mt-1 font-semibold">{errorB}</p>
-          )}
-        </div>
+        <DjDeckPanel
+          deckId="B"
+          accentColor="#fb7185"
+          track={trackB}
+          isPlaying={isPlayingB}
+          isLoading={isLoadingB}
+          error={errorB}
+          currentTime={currentTimeB}
+          duration={durationB}
+          bpm={bpmB}
+          playbackRate={rateB}
+          mainCue={mainCueB}
+          hotCues={hotCuesB}
+          loop={loopB}
+          fx={fxB}
+          viewMode={viewMode}
+          onOpenSelector={() => setSelectorDeck('Deck B')}
+          onTogglePlay={togglePlayB}
+          onSeek={seekB}
+          onRateChange={setRateB}
+          onNudge={setNudgeB}
+          onSyncBpm={() => handleSync('B')}
+          onTapBpm={() => handleTapBpm('B')}
+          onMainCue={() => {
+            if (mainCueB !== null) seekB(mainCueB);
+            else setMainCueB(currentTimeB);
+          }}
+          onSetMainCue={() => setMainCueB(currentTimeB)}
+          onHotCueClick={(i) => handleHotCue('B', i)}
+          onClearHotCue={(i) => {
+            const next = [...hotCuesB];
+            next[i] = null;
+            setHotCuesB(next);
+          }}
+          onTriggerLoop={(b) => triggerLoop('B', b)}
+          onToggleLoop={() => setLoopB((l) => ({ ...l, active: !l.active }))}
+          onScaleLoop={(f) => scaleLoop('B', f)}
+          onFxChange={setFxB}
+        />
       </div>
 
-      {/* ------------------------------------------------------------- */}
-      {/* MASTER DJ CROSSFADER (DECK A <-> EQUAL <-> DECK B)           */}
-      {/* ------------------------------------------------------------- */}
-      <div className="bg-[#181818] border border-[#242424] rounded-xl p-3.5 flex flex-col gap-2 z-10 shadow-inner">
-        <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider">
-          <span className="text-zinc-300 flex items-center gap-1">
-            DECK A
-          </span>
-          <span className="text-[#888888] text-[10px] font-mono">
+      {/* ============================================================= */}
+      {/* MASTER CROSSFADER + CURVE + AUTO-MIX                          */}
+      {/* ============================================================= */}
+      <div className="bg-[#15151a] border border-[#25252e] rounded-xl p-3.5 flex flex-col gap-2.5 z-10 shadow-inner">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCrossfader(-1)}
+              className="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/35 text-sky-300 cursor-pointer"
+            >
+              ← DECK A
+            </button>
+            <button
+              type="button"
+              onClick={() => setCrossfader(0)}
+              className="px-2 py-0.5 rounded bg-[#222229] border border-[#34343f] text-zinc-300 hover:text-white cursor-pointer"
+            >
+              50 / 50
+            </button>
+            <button
+              type="button"
+              onClick={() => setCrossfader(1)}
+              className="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/35 text-rose-300 cursor-pointer"
+            >
+              DECK B →
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-zinc-500 text-[9px]">Curve:</span>
+            {(['smooth', 'linear', 'cut'] as const).map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCfCurve(c)}
+                className={`px-2 py-0.5 rounded text-[9px] capitalize border cursor-pointer ${
+                  cfCurve === c
+                    ? 'bg-white text-black border-white'
+                    : 'bg-[#1c1c22] text-zinc-400 border-[#2e2e36] hover:text-white'
+                }`}
+              >
+                {c}
+              </button>
+            ))}
+
+            <button
+              type="button"
+              onClick={() => setAutoMixing(crossfader <= 0 ? 'AtoB' : 'BtoA')}
+              className={`ml-1 px-2.5 py-0.5 rounded text-[9px] font-black border cursor-pointer transition ${
+                autoMixing
+                  ? 'bg-emerald-500 text-black border-emerald-400 animate-pulse'
+                  : 'bg-[#1e1e26] text-emerald-400 border-emerald-500/35 hover:bg-emerald-500/15'
+              }`}
+              title="6-second smooth Auto-Mix transition"
+            >
+              {autoMixing ? 'MIXING...' : crossfader <= 0 ? 'AUTO MIX A→B' : 'AUTO MIX B→A'}
+            </button>
+          </div>
+        </div>
+
+        <input
+          type="range"
+          min={-1}
+          max={1}
+          step={0.01}
+          value={crossfader}
+          onChange={(e) => {
+            setAutoMixing(null);
+            setCrossfader(Number(e.target.value));
+          }}
+          className="w-full crossfader-slider"
+          title="DJ Crossfader"
+        />
+
+        <div className="flex items-center justify-between text-[9px] text-zinc-500 font-mono">
+          <span>100% DECK A</span>
+          <span className="text-zinc-300">
             {crossfader === 0
-              ? 'EQUAL BLEND'
+              ? 'CENTER BLEND (50/50)'
               : crossfader < 0
               ? `DECK A +${Math.round(-crossfader * 100)}%`
               : `DECK B +${Math.round(crossfader * 100)}%`}
           </span>
-          <span className="text-zinc-300 flex items-center gap-1">
-            DECK B
-          </span>
-        </div>
-
-        {/* Crossfader Range Control */}
-        <div className="relative py-1">
-          <input
-            type="range"
-            min={-1}
-            max={1}
-            step={0.02}
-            value={crossfader}
-            onChange={(e) => setCrossfader(Number(e.target.value))}
-            className="w-full crossfader-slider"
-            title="DJ Crossfader"
-          />
-        </div>
-
-        <div className="flex items-center justify-between text-[9px] text-[#666666] font-mono">
-          <span>100% DECK A</span>
-          <span className="text-[#888888]">CENTER BLEND</span>
           <span>100% DECK B</span>
         </div>
       </div>
@@ -799,11 +1239,8 @@ export default function DualVinylMixer({
           deckName={selectorDeck}
           savedPlaylists={savedPlaylists}
           onSelectSong={(chosenTrack) => {
-            if (selectorDeck === 'Deck A') {
-              loadTrackA(chosenTrack);
-            } else {
-              loadTrackB(chosenTrack);
-            }
+            if (selectorDeck === 'Deck A') loadTrackA(chosenTrack);
+            else loadTrackB(chosenTrack);
           }}
         />
       )}

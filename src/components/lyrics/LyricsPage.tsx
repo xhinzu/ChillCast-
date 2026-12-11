@@ -39,7 +39,6 @@ import RetroPhoneStage from './styles/RetroPhoneStage';
 import DooreyeStage from './styles/DooreyeStage';
 import ChatBubblesStage from './styles/ChatBubblesStage';
 import CollageStage from './styles/CollageStage';
-import { SilhouetteStage } from './styles/SilhouetteStage';
 import ConstellationStage from './styles/ConstellationStage';
 import ShipStage from './styles/ShipStage';
 import CameraStage from './styles/CameraStage';
@@ -1325,15 +1324,6 @@ export default function LyricsPage() {
             artworkUrl={currentTrack?.artworkUrl}
             palette={palette}
             isInstrumental={Boolean(lyricsResult?.instrumental)}
-          />
-        );
-      case 'silhouette':
-        return (
-          <SilhouetteStage
-            lines={displayLines}
-            activeIndex={lineIndex}
-            isPlaying={true}
-            settings={settings}
           />
         );
       case 'codestyle':
