@@ -9,6 +9,7 @@ interface DynamicIslandMiniplayerProps {
   onClose: () => void;
   isLiked: boolean;
   onToggleLike: () => void;
+  inDesktop?: boolean;
 }
 
 function formatTime(secs: number): string {
@@ -22,6 +23,7 @@ export default function DynamicIslandMiniplayer({
   onClose,
   isLiked,
   onToggleLike,
+  inDesktop = false,
 }: DynamicIslandMiniplayerProps) {
   const {
     currentTrack,
@@ -39,19 +41,29 @@ export default function DynamicIslandMiniplayer({
 
   return (
     <div
-      role="region"
-      aria-label="Dynamic Island Miniplayer"
-      onMouseEnter={() => setExpanded(true)}
-      onMouseLeave={() => setExpanded(false)}
-      className={`fixed top-2.5 left-1/2 -translate-x-1/2 z-[120] bg-black/95 backdrop-blur-2xl border border-white/15 shadow-[0_14px_45px_rgba(0,0,0,0.9)] text-white select-none transition-all duration-300 ease-out overflow-hidden ${
-        expanded
-          ? 'w-[340px] sm:w-[390px] rounded-[26px] p-3.5'
-          : 'w-[220px] sm:w-[250px] rounded-full px-3 py-1.5 cursor-pointer'
-      }`}
-      onClick={() => {
-        if (!expanded) setExpanded(true);
-      }}
+      data-tauri-drag-region={inDesktop ? true : undefined}
+      className={
+        inDesktop
+          ? 'fixed inset-0 z-[200] flex items-start justify-center pt-1 bg-transparent'
+          : 'contents'
+      }
     >
+      <div
+        role="region"
+        aria-label="Dynamic Island Miniplayer"
+        onMouseEnter={() => setExpanded(true)}
+        onMouseLeave={() => setExpanded(false)}
+        className={`${
+          inDesktop ? 'relative' : 'fixed top-2.5 left-1/2 -translate-x-1/2 z-[120]'
+        } bg-black/95 backdrop-blur-2xl border border-white/15 shadow-[0_14px_45px_rgba(0,0,0,0.9)] text-white select-none transition-all duration-300 ease-out overflow-hidden ${
+          expanded
+            ? 'w-[340px] sm:w-[390px] rounded-[26px] p-3.5'
+            : 'w-[220px] sm:w-[250px] rounded-full px-3 py-1.5 cursor-pointer'
+        }`}
+        onClick={() => {
+          if (!expanded) setExpanded(true);
+        }}
+      >
       {!expanded ? (
         /* Compact Notch Pill */
         <div className="flex items-center justify-between gap-2.5">
@@ -228,6 +240,7 @@ export default function DynamicIslandMiniplayer({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

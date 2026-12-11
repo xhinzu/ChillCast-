@@ -49,6 +49,20 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
   const [showCloseModal, setShowCloseModal] = useState<boolean>(false);
   const [showShortcutsOverlay, setShowShortcutsOverlay] = useState<boolean>(false);
   const [showMiniplayer, setShowMiniplayer] = useState<boolean>(false);
+  const miniplayerStyle = settings.playback.miniplayerStyle ?? 'normal';
+  const isDesktopMiniplayer = isTauri() && showMiniplayer;
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || !isTauri()) return;
+    if (showMiniplayer) {
+      document.documentElement.style.background = 'transparent';
+      document.body.style.background = 'transparent';
+      toggleDesktopMiniplayer(true, miniplayerStyle).catch(() => {});
+    } else {
+      document.documentElement.style.background = '';
+      document.body.style.background = '';
+    }
+  }, [showMiniplayer, miniplayerStyle]);
   const showMiniplayerRef = useRef<boolean>(false);
   useEffect(() => {
     showMiniplayerRef.current = showMiniplayer;
@@ -279,9 +293,13 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
 
   return (
     // Use h-dvh so mobile browser chrome (address bar) is accounted for
-    <div className="h-[100dvh] w-screen bg-[var(--bg-base)] text-[var(--text)] flex flex-col overflow-hidden select-none font-sans">
-
-      {/* 1. Top Navigation Bar */}
+    <div
+      className={`h-[100dvh] w-screen text-[var(--text)] flex flex-col overflow-hidden select-none font-sans ${
+        isDesktopMiniplayer ? 'bg-transparent' : 'bg-[var(--bg-base)]'
+      }`}
+    >
+      <div className={isDesktopMiniplayer ? 'hidden' : 'contents'}>
+        {/* 1. Top Navigation Bar */}
       <SpotifyTopNav
         activeView={activeView}
         setActiveView={setActiveView}
@@ -349,7 +367,7 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
             setShowMiniplayer((prev) => {
               const next = !prev;
               if (isTauri()) {
-                toggleDesktopMiniplayer(next).catch(() => {});
+                toggleDesktopMiniplayer(next, miniplayerStyle).catch(() => {});
               }
               return next;
             });
@@ -365,6 +383,7 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
       />
+      </div>
 
       {/* 5. Permanent YouTube Player Container */}
       <div

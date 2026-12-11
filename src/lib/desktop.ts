@@ -293,10 +293,10 @@ export async function listenTrayControls(handlers: {
 /**
  * Toggle desktop miniplayer window mode (resize and always on top)
  */
-export async function toggleDesktopMiniplayer(enable: boolean): Promise<void> {
+export async function toggleDesktopMiniplayer(enable: boolean, style?: string): Promise<void> {
   if (!isTauri()) return;
   try {
-    await invoke('toggle_miniplayer', { enable });
+    await invoke('toggle_miniplayer', { enable, style: style ?? null });
   } catch (err) {
     console.debug('[Desktop] toggle_miniplayer error:', err);
   }

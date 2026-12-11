@@ -10,9 +10,10 @@ import { MusicNoteIcon } from '@/components/common/MinimalIcons';
 
 interface SubtleLyricsMiniplayerProps {
   onClose: () => void;
+  inDesktop?: boolean;
 }
 
-export default function SubtleLyricsMiniplayer({ onClose }: SubtleLyricsMiniplayerProps) {
+export default function SubtleLyricsMiniplayer({ onClose, inDesktop = false }: SubtleLyricsMiniplayerProps) {
   const { currentTrack, isPlaying, togglePlay, nextTrack, previousTrack } = usePlayback();
   const [lyricsResult, setLyricsResult] = useState<LyricsResult | null>(null);
 
@@ -51,8 +52,21 @@ export default function SubtleLyricsMiniplayer({ onClose }: SubtleLyricsMiniplay
     <div
       role="region"
       aria-label="Subtle Lyrics Miniplayer"
-      className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[120] w-[92vw] max-w-md rounded-2xl bg-black/70 backdrop-blur-xl border border-white/10 shadow-[0_12px_36px_rgba(0,0,0,0.65)] px-4 py-3 text-white select-none"
+      data-tauri-drag-region={inDesktop ? true : undefined}
+      className={
+        inDesktop
+          ? 'fixed inset-0 z-[200] flex items-center justify-center p-1.5 bg-transparent select-none'
+          : 'fixed bottom-8 left-1/2 -translate-x-1/2 z-[120] w-[92vw] max-w-md rounded-2xl bg-black/70 backdrop-blur-xl border border-white/10 shadow-[0_12px_36px_rgba(0,0,0,0.65)] px-4 py-3 text-white select-none'
+      }
     >
+      <div
+        data-tauri-drag-region={inDesktop ? true : undefined}
+        className={
+          inDesktop
+            ? 'w-full rounded-2xl bg-black/80 backdrop-blur-xl border border-white/15 shadow-[0_12px_36px_rgba(0,0,0,0.75)] px-4 py-3 text-white'
+            : 'contents'
+        }
+      >
       {/* Subtle Synced Lyrics */}
       <div className="text-center mb-2.5 min-h-[34px] flex flex-col justify-center">
         {activeLine ? (
@@ -156,6 +170,7 @@ export default function SubtleLyricsMiniplayer({ onClose }: SubtleLyricsMiniplay
             ×
           </button>
         </div>
+      </div>
       </div>
     </div>
   );

@@ -8,9 +8,10 @@ import type { TrackInfo } from '@/types/playback';
 
 interface ScrollWheelMiniplayerProps {
   onClose: () => void;
+  inDesktop?: boolean;
 }
 
-export default function ScrollWheelMiniplayer({ onClose }: ScrollWheelMiniplayerProps) {
+export default function ScrollWheelMiniplayer({ onClose, inDesktop = false }: ScrollWheelMiniplayerProps) {
   const {
     currentTrack,
     isPlaying,
@@ -144,7 +145,12 @@ export default function ScrollWheelMiniplayer({ onClose }: ScrollWheelMiniplayer
     <div
       role="region"
       aria-label="Scroll Wheel Miniplayer"
-      className="fixed bottom-6 left-4 z-[120] flex items-center gap-3 select-none"
+      data-tauri-drag-region={inDesktop ? true : undefined}
+      className={
+        inDesktop
+          ? 'fixed inset-0 z-[200] flex items-center justify-start pl-2 bg-transparent gap-3 select-none'
+          : 'fixed bottom-6 left-4 z-[120] flex items-center gap-3 select-none'
+      }
     >
       {/* Rotary Circle Arc Wheel */}
       <div

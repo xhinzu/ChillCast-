@@ -120,22 +120,25 @@ export default function Miniplayer({ isOpen, onClose }: MiniplayerProps) {
     onClose();
   };
 
+  const inDesktop = isTauri();
+
   if (miniplayerStyle === 'dynamic_island') {
     return (
       <DynamicIslandMiniplayer
         onClose={handleClose}
         isLiked={isLiked}
         onToggleLike={handleToggleLike}
+        inDesktop={inDesktop}
       />
     );
   }
 
   if (miniplayerStyle === 'scroll_wheel') {
-    return <ScrollWheelMiniplayer onClose={handleClose} />;
+    return <ScrollWheelMiniplayer onClose={handleClose} inDesktop={inDesktop} />;
   }
 
   if (miniplayerStyle === 'subtle_lyrics') {
-    return <SubtleLyricsMiniplayer onClose={handleClose} />;
+    return <SubtleLyricsMiniplayer onClose={handleClose} inDesktop={inDesktop} />;
   }
 
   // Drag handlers
@@ -221,7 +224,6 @@ export default function Miniplayer({ isOpen, onClose }: MiniplayerProps) {
     }
   };
 
-  const inDesktop = isTauri();
   const progressPercent = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
   return (
