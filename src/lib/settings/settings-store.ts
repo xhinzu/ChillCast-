@@ -102,6 +102,7 @@ export interface AudioSettings {
 
 export type ShuffleMode = 'smart' | 'normal';
 export type AutoplaySourceMode = 'familiar' | 'mixed' | 'discover';
+export type MiniplayerStyle = 'normal' | 'dynamic_island' | 'scroll_wheel' | 'subtle_lyrics';
 
 export interface PlaybackSettings {
   autoplay: boolean;
@@ -111,6 +112,7 @@ export interface PlaybackSettings {
   smartIncludeNewPct: number; // 0 to 50
   learnListeningHistory: boolean;
   autoplaySource: AutoplaySourceMode;
+  miniplayerStyle: MiniplayerStyle;
 }
 
 export interface DesktopSettings {
@@ -281,6 +283,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     smartIncludeNewPct: 20,
     learnListeningHistory: true,
     autoplaySource: 'familiar',
+    miniplayerStyle: 'normal',
   },
   desktop: {
     closeAction: 'ask',

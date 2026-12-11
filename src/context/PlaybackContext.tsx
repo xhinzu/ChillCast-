@@ -88,6 +88,8 @@ interface PlaybackContextValue {
   getAudioElement: () => HTMLAudioElement | null;
   getCurrentTime: () => number;
   getPlaybackRate: () => number;
+  getQueueSnapshot: () => { tracks: TrackInfo[]; currentIndex: number };
+  playQueueIndex: (index: number) => void;
 }
 
 const PlaybackContext = createContext<PlaybackContextValue | null>(null);
@@ -1005,6 +1007,21 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
 
   const isPlaying = playbackState === 'playing';
 
+  const getQueueSnapshot = useCallback(() => {
+    const { tracks, currentIndex } = playlistQueueRef.current;
+    return { tracks: [...tracks], currentIndex };
+  }, []);
+
+  const playQueueIndex = useCallback(
+    (index: number) => {
+      const { tracks } = playlistQueueRef.current;
+      if (tracks.length === 0) return;
+      const clamped = ((index % tracks.length) + tracks.length) % tracks.length;
+      playCustomTrackList(tracks, clamped);
+    },
+    [playCustomTrackList]
+  );
+
   const getAudioAnalyser = useCallback((): AnalyserNode | null => {
     if (adapterRef.current && typeof adapterRef.current.getAnalyser === 'function') {
       return adapterRef.current.getAnalyser();
@@ -1099,6 +1116,8 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
         getAudioElement,
         getCurrentTime,
         getPlaybackRate,
+        getQueueSnapshot,
+        playQueueIndex,
       }}
     >
       {children}

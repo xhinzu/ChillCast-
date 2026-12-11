@@ -6,6 +6,10 @@ import { usePlayback } from '@/context/PlaybackContext';
 import { HeartIcon, MusicNoteIcon } from '@/components/common/MinimalIcons';
 import { getSavedPlaylists, toggleLikedSong } from '@/lib/playlist-storage';
 import { isTauri, toggleDesktopMiniplayer } from '@/lib/desktop';
+import { useSettings } from '@/lib/settings/useSettings';
+import DynamicIslandMiniplayer from './overlays/DynamicIslandMiniplayer';
+import ScrollWheelMiniplayer from './overlays/ScrollWheelMiniplayer';
+import SubtleLyricsMiniplayer from './overlays/SubtleLyricsMiniplayer';
 
 interface MiniplayerProps {
   isOpen: boolean;
@@ -39,6 +43,9 @@ export default function Miniplayer({ isOpen, onClose }: MiniplayerProps) {
     isChorus,
     isNoiseGate,
   } = usePlayback();
+
+  const { settings: appSettings } = useSettings();
+  const miniplayerStyle = appSettings.playback.miniplayerStyle ?? 'normal';
 
   const [position, setPosition] = useState<{ x: number; y: number } | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -82,12 +89,14 @@ export default function Miniplayer({ isOpen, onClose }: MiniplayerProps) {
   });
 
   useEffect(() => {
-    if (!currentTrack) {
-      setIsLiked(false);
-      return;
-    }
-    const pl = getSavedPlaylists().find((p) => p.id === 'liked-songs');
-    setIsLiked(pl?.tracks?.some((t) => t.id === currentTrack.id) || false);
+    queueMicrotask(() => {
+      if (!currentTrack) {
+        setIsLiked(false);
+        return;
+      }
+      const pl = getSavedPlaylists().find((p) => p.id === 'liked-songs');
+      setIsLiked(pl?.tracks?.some((t) => t.id === currentTrack.id) || false);
+    });
   }, [currentTrack]);
 
   if (!isOpen) return null;
@@ -110,6 +119,24 @@ export default function Miniplayer({ isOpen, onClose }: MiniplayerProps) {
     }
     onClose();
   };
+
+  if (miniplayerStyle === 'dynamic_island') {
+    return (
+      <DynamicIslandMiniplayer
+        onClose={handleClose}
+        isLiked={isLiked}
+        onToggleLike={handleToggleLike}
+      />
+    );
+  }
+
+  if (miniplayerStyle === 'scroll_wheel') {
+    return <ScrollWheelMiniplayer onClose={handleClose} />;
+  }
+
+  if (miniplayerStyle === 'subtle_lyrics') {
+    return <SubtleLyricsMiniplayer onClose={handleClose} />;
+  }
 
   // Drag handlers
   const handlePointerDownHeader = (e: React.PointerEvent<HTMLDivElement>) => {

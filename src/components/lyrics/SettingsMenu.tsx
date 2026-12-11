@@ -2,6 +2,8 @@
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { useSettings } from '@/lib/settings/useSettings';
+import type { MiniplayerStyle } from '@/lib/settings/settings-store';
 import {
   LyricsSettings,
   LyricsStyle,
@@ -103,6 +105,7 @@ const EDGE_GLOW_PRESETS = [
 
 export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const { settings: appSettings, updateSettings: updateAppSettings } = useSettings();
   const [activePage, setActivePage] = useState<MenuPage>('main');
   const [coords, setCoords] = useState<{ top?: number; bottom?: number; left: number; maxHeight: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -1459,6 +1462,40 @@ export default function SettingsMenu({ settings, trackId, onUpdate }: SettingsMe
                   className="w-4 h-4 rounded bg-[#202020] border-zinc-600 text-zinc-200 focus:ring-0 cursor-pointer accent-zinc-300"
                 />
               </label>
+
+              {/* Miniplayer Style */}
+              <div className="p-3 rounded-xl bg-[#18181c] border border-[#26262e] space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-white font-semibold">Miniplayer Style</span>
+                  <span className="text-[10px] text-zinc-400">Overlay mode</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      { id: 'normal', label: 'Normal Card' },
+                      { id: 'dynamic_island', label: 'Dynamic Island' },
+                      { id: 'scroll_wheel', label: 'Scroll Wheel' },
+                      { id: 'subtle_lyrics', label: 'Subtle Lyrics' },
+                    ] as { id: MiniplayerStyle; label: string }[]
+                  ).map((opt) => {
+                    const active = (appSettings.playback.miniplayerStyle ?? 'normal') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => updateAppSettings('playback', { miniplayerStyle: opt.id })}
+                        className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer ${
+                          active
+                            ? 'bg-white/15 border-white text-white'
+                            : 'bg-[#121216] border-[#26262e] text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
               {/* Camera Movement */}
               <label className="flex items-center justify-between p-3 rounded-xl bg-[#18181c] border border-[#26262e] text-xs cursor-pointer select-none">

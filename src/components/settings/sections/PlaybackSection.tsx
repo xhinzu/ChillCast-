@@ -34,6 +34,64 @@ export default function PlaybackSection() {
         </button>
       </div>
 
+      {/* ─────────────────── MINIPLAYER STYLE ─────────────────── */}
+      <div className="bg-[#17171a] border border-[#282830] rounded-xl p-4 space-y-3">
+        <div>
+          <h4 className="text-xs font-semibold text-white">Miniplayer Style</h4>
+          <p className="text-[11px] text-zinc-400">
+            Choose how the floating miniplayer appears and behaves when minimized.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {(
+            [
+              {
+                id: 'normal',
+                label: 'Normal Card',
+                desc: 'Classic draggable & resizable miniplayer window',
+              },
+              {
+                id: 'dynamic_island',
+                label: 'MacBook Dynamic Island',
+                desc: 'Sleek top-of-screen notch overlay that expands on hover/click',
+              },
+              {
+                id: 'scroll_wheel',
+                label: 'Left-Corner Scroll Wheel',
+                desc: 'Arc wheel in the left corner: press center to play/pause, rotate to pick song',
+              },
+              {
+                id: 'subtle_lyrics',
+                label: 'Subtle Lyrics Overlay',
+                desc: 'Minimal floating synced lyrics & track pill overlay',
+              },
+            ] as const
+          ).map((opt) => {
+            const active = (playback.miniplayerStyle ?? 'normal') === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => updateSettings('playback', { miniplayerStyle: opt.id })}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  active
+                    ? 'bg-white/10 border-[var(--accent)] text-white shadow-sm'
+                    : 'bg-[#121216] border-[#26262e] text-zinc-300 hover:border-zinc-500'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold">{opt.label}</span>
+                  {active && (
+                    <span className="w-2 h-2 rounded-full bg-[var(--accent)]" />
+                  )}
+                </div>
+                <p className="text-[10px] text-zinc-400 mt-1 leading-snug">{opt.desc}</p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* ─────────────────── SMART SHUFFLE & HISTORY ─────────────────── */}
       <div className="bg-[#17171a] border border-[#282830] rounded-xl p-4 space-y-4">
         <div className="flex items-center justify-between gap-4">
