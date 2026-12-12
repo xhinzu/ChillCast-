@@ -48,6 +48,16 @@ export default function AboutSection({ onOpenLyricsSettings }: AboutSectionProps
             <p className="text-xs text-zinc-400">
               Version 1.0.0 {isDesktop ? '• Windows Desktop (Tauri 2)' : '• Web App (Vercel)'}
             </p>
+            <button
+              type="button"
+              onClick={() => {
+                onOpenLyricsSettings?.();
+                window.dispatchEvent(new CustomEvent('myujiku_open_guide'));
+              }}
+              className="mt-2 px-2.5 py-1 rounded-lg bg-[#22222a] hover:bg-[#2c2c36] border border-[#343440] text-[11px] font-semibold text-zinc-200 cursor-pointer"
+            >
+              Open Feature Guide
+            </button>
           </div>
         </div>
 
