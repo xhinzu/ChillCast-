@@ -12,7 +12,26 @@ import {
   loadLyricsSettings,
   saveLyricsSettings,
   LyricsSettings,
+  LyricsStyle,
 } from '@/lib/lyrics/settings';
+
+const QUICK_LYRIC_STYLES: { id: LyricsStyle; label: string; badge: string }[] = [
+  { id: 'classic', label: 'Classic', badge: 'Lines' },
+  { id: 'visual', label: 'Visual', badge: 'Word' },
+  { id: 'constellation', label: 'Constellation', badge: 'Graph' },
+  { id: 'ship', label: 'Ship', badge: '3D Wall' },
+  { id: 'camera', label: 'Camera', badge: 'Dynamic' },
+  { id: 'disc', label: 'Disc', badge: 'Spinning CD' },
+  { id: 'windows98', label: 'Windows 98', badge: 'Media Player' },
+  { id: 'player', label: 'Player', badge: 'Scenic' },
+  { id: 'retro_phone', label: 'Retro Phone', badge: 'Pixel LCD' },
+  { id: 'dooreye', label: 'Dooreye', badge: 'Peephole' },
+  { id: 'chat_bubbles', label: 'Chat Bubbles', badge: '2-Way Chat' },
+  { id: 'collage', label: 'Collage', badge: 'Scene cuts' },
+  { id: 'codestyle', label: 'Codestyle', badge: 'Editor' },
+  { id: 'branches', label: 'Branches', badge: 'Tree' },
+  { id: 'web', label: 'Web', badge: 'Radial' },
+];
 import { useSettings } from '@/lib/settings/useSettings';
 import { useLyricsSync } from '@/hooks/useLyricsSync';
 import { usePalette } from '@/hooks/usePalette';
@@ -177,18 +196,23 @@ export default function LyricsPage() {
   const [showInspectModal, setShowInspectModal] = useState<boolean>(false);
   const [showLyricsMenu, setShowLyricsMenu] = useState<boolean>(false);
   const lyricsMenuRef = useRef<HTMLDivElement | null>(null);
+  const [showStyleMenu, setShowStyleMenu] = useState<boolean>(false);
+  const styleMenuRef = useRef<HTMLDivElement | null>(null);
   const effectsCanvasRef = useRef<WordEffectsCanvasHandle | null>(null);
 
   useEffect(() => {
-    if (!showLyricsMenu) return;
+    if (!showLyricsMenu && !showStyleMenu) return;
     const handleOutside = (e: MouseEvent) => {
-      if (lyricsMenuRef.current && !lyricsMenuRef.current.contains(e.target as Node)) {
+      if (showLyricsMenu && lyricsMenuRef.current && !lyricsMenuRef.current.contains(e.target as Node)) {
         setShowLyricsMenu(false);
+      }
+      if (showStyleMenu && styleMenuRef.current && !styleMenuRef.current.contains(e.target as Node)) {
+        setShowStyleMenu(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
-  }, [showLyricsMenu]);
+  }, [showLyricsMenu, showStyleMenu]);
 
   // Debounced live format detection and parse for custom lyric input (Part 2)
   useEffect(() => {
@@ -1685,22 +1709,80 @@ export default function LyricsPage() {
                       <span className="text-[10px] text-zinc-400">Edit query</span>
                     </button>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowLyricsMenu(false);
+                      setShowVersionsDropdown(true);
+                    }}
+                    className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-zinc-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer flex items-center justify-between border-t border-white/10 mt-1 pt-2"
+                  >
+                    <span>Versions / LRC</span>
+                    <span className="text-[10px] text-zinc-400">Browse &amp; copy</span>
+                  </button>
                 </div>
               )}
             </div>
           )}
 
-          {/* LRC Versions & Copy Dropdown button */}
-          {currentTrack && (
-            <HeaderActionButton
-              onClick={() => setShowVersionsDropdown(true)}
-              icon="LRC"
-              label="Versions / LRC"
-              ariaLabel="Browse lyrics versions, copy LRC file, or adjust sync"
-              title="Browse synced LRC versions, copy raw LRC, or adjust timing"
-              active={showVersionsDropdown}
-            />
-          )}
+          {/* Quick Lyric Style Selector (outside Settings menu for easy discovery) */}
+          <div ref={styleMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setShowStyleMenu((prev) => !prev)}
+              className={`h-9 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                showStyleMenu
+                  ? 'bg-[#262626] border-white/30 text-white'
+                  : 'bg-[#161616] hover:bg-[#262626] border-[#282828] text-zinc-200 hover:text-white'
+              }`}
+              aria-expanded={showStyleMenu}
+              aria-label="Choose lyric visual style"
+              title="Switch lyric visual style"
+            >
+              <span className="text-zinc-400 hidden sm:inline">Style:</span>
+              <span>
+                {QUICK_LYRIC_STYLES.find((s) => s.id === settings.style)?.label || 'Classic'}
+              </span>
+              <svg
+                className={`w-3 h-3 transition-transform ${showStyleMenu ? 'rotate-180' : ''}`}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+
+            {showStyleMenu && (
+              <div className="absolute right-0 mt-2 w-56 max-h-80 overflow-y-auto rounded-xl bg-[#18181c] border border-[#2c2c34] shadow-2xl p-1.5 z-50 flex flex-col gap-0.5">
+                {QUICK_LYRIC_STYLES.map((item) => {
+                  const active = settings.style === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        const updated: LyricsSettings = { ...settings, style: item.id };
+                        setSettings(updated);
+                        saveLyricsSettings(updated);
+                        setShowStyleMenu(false);
+                      }}
+                      className={`w-full text-left px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer flex items-center justify-between ${
+                        active
+                          ? 'bg-white/15 text-white font-semibold'
+                          : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      <span className="text-[10px] text-zinc-400">{item.badge}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           <SettingsMenu
             settings={settings}
