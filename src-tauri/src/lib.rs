@@ -206,7 +206,12 @@ fn hide_window(app_handle: AppHandle) -> Result<(), String> {
 }
 
 #[cfg(windows)]
+static SAVED_WIN_STYLE: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+#[cfg(windows)]
 fn apply_win_miniplayer_dwm(w: &tauri::WebviewWindow, enable: bool) {
+    use std::sync::atomic::Ordering;
+
     #[repr(C)]
     struct Margins {
         left: i32,
@@ -224,10 +229,53 @@ fn apply_win_miniplayer_dwm(w: &tauri::WebviewWindow, enable: bool) {
             cb_attr: u32,
         ) -> i32;
     }
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetWindowLongPtrW(hwnd: *mut std::ffi::c_void, n_index: i32) -> isize;
+        fn SetWindowLongPtrW(hwnd: *mut std::ffi::c_void, n_index: i32, dw_new_long: isize) -> isize;
+        fn SetWindowPos(
+            hwnd: *mut std::ffi::c_void,
+            hwnd_insert_after: *mut std::ffi::c_void,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            u_flags: u32,
+        ) -> i32;
+    }
+
+    const GWL_STYLE: i32 = -16;
+    const WS_BORDER: isize = 0x00800000;
+    const WS_CAPTION: isize = 0x00C00000;
+    const WS_SYSMENU: isize = 0x00080000;
+    const WS_THICKFRAME: isize = 0x00040000;
+    const WS_MINIMIZEBOX: isize = 0x00020000;
+    const WS_MAXIMIZEBOX: isize = 0x00010000;
+    const WS_POPUP: isize = 0x80000000u32 as isize;
+    const SWP_FRAMECHANGED: u32 = 0x0020;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOZORDER: u32 = 0x0004;
 
     if let Ok(hwnd) = w.hwnd() {
         let raw = hwnd.0 as *mut std::ffi::c_void;
         unsafe {
+            if enable {
+                let current_style = GetWindowLongPtrW(raw, GWL_STYLE);
+                if SAVED_WIN_STYLE.load(Ordering::Relaxed) == 0 && current_style != 0 {
+                    SAVED_WIN_STYLE.store(current_style, Ordering::Relaxed);
+                }
+                let stripped = (current_style
+                    & !(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER))
+                    | WS_POPUP;
+                SetWindowLongPtrW(raw, GWL_STYLE, stripped);
+            } else {
+                let saved = SAVED_WIN_STYLE.load(Ordering::Relaxed);
+                if saved != 0 {
+                    SetWindowLongPtrW(raw, GWL_STYLE, saved);
+                }
+            }
+
             let margins = if enable {
                 Margins { left: -1, right: -1, top: -1, bottom: -1 }
             } else {
@@ -242,6 +290,25 @@ fn apply_win_miniplayer_dwm(w: &tauri::WebviewWindow, enable: bool) {
                 33,
                 &corner_pref as *const u32 as *const std::ffi::c_void,
                 std::mem::size_of::<u32>() as u32,
+            );
+
+            // DWMWA_BORDER_COLOR = 34; 0xFFFFFFFE = DWMWA_COLOR_NONE, 0xFFFFFFFF = DWMWA_COLOR_DEFAULT
+            let border_color: u32 = if enable { 0xFFFFFFFE } else { 0xFFFFFFFF };
+            let _ = DwmSetWindowAttribute(
+                raw,
+                34,
+                &border_color as *const u32 as *const std::ffi::c_void,
+                std::mem::size_of::<u32>() as u32,
+            );
+
+            SetWindowPos(
+                raw,
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
             );
         }
     }
@@ -279,7 +346,7 @@ fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>)
             let _ = w.set_always_on_top(true);
             let _ = w.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
             #[cfg(windows)]
-            apply_win_miniplayer_dwm(&w, mode != "normal");
+            apply_win_miniplayer_dwm(&w, true);
             let _ = w.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(120.0, 90.0))));
             let _ = w.set_size(tauri::Size::Logical(tauri::LogicalSize::new(win_w, win_h)));
 
