@@ -102,6 +102,12 @@ impl StreamServerState {
             );
         }
     }
+
+    pub fn remove_cached_url(&self, video_id: &str) {
+        if let Ok(mut cache) = self.url_cache.lock() {
+            cache.remove(video_id);
+        }
+    }
 }
 
 pub fn find_ytdl_binary() -> PathBuf {
@@ -316,6 +322,11 @@ fn handle_client_request(request: tiny_http::Request, state: &StreamServerState)
         }
     };
 
+    let force_retry = get_query_param(&url, "retry").as_deref() == Some("1");
+    if force_retry {
+        state.remove_cached_url(&video_id);
+    }
+
     let direct_url = match resolve_direct_url(state, &video_id) {
         Ok(u) => u,
         Err(err) => {
@@ -329,16 +340,34 @@ fn handle_client_request(request: tiny_http::Request, state: &StreamServerState)
     };
 
     // Forward Range header if present
-    let mut req_builder = state.client.get(&direct_url);
-    if let Some(range_header) = request
+    let range_val = request
         .headers()
         .iter()
         .find(|h| h.field.as_str().as_bytes().eq_ignore_ascii_case(b"range"))
-    {
-        req_builder = req_builder.header("Range", range_header.value.as_bytes());
+        .and_then(|h| std::str::from_utf8(h.value.as_bytes()).ok())
+        .map(|s| s.to_string());
+
+    let mut req_builder = state.client.get(&direct_url);
+    if let Some(ref r) = range_val {
+        req_builder = req_builder.header("Range", r.as_str());
     }
 
-    match req_builder.send() {
+    let mut upstream_attempt = req_builder.send();
+    if let Ok(ref res) = upstream_attempt {
+        let code = res.status().as_u16();
+        if code == 403 || code == 404 || code == 410 || code >= 500 {
+            state.remove_cached_url(&video_id);
+            if let Ok(fresh_url) = resolve_direct_url(state, &video_id) {
+                let mut retry_req = state.client.get(&fresh_url);
+                if let Some(ref r) = range_val {
+                    retry_req = retry_req.header("Range", r.as_str());
+                }
+                upstream_attempt = retry_req.send();
+            }
+        }
+    }
+
+    match upstream_attempt {
         Ok(upstream_res) => {
             let status = upstream_res.status().as_u16();
             let content_type = upstream_res

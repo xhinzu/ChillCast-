@@ -201,6 +201,7 @@ export class YouTubeAdapter extends BasePlaybackAdapter {
     this.streamAudio.addEventListener('playing', () => {
       getDspEngine().resumeContext().catch(() => {});
       this.isStreamingActive = true;
+      this.setStreamErrorState(false);
       if (this.player && !this.isDirectStreamFallback) {
         try {
           this.player.mute();
@@ -220,6 +221,7 @@ export class YouTubeAdapter extends BasePlaybackAdapter {
     });
 
     this.streamAudio.addEventListener('canplay', () => {
+      this.setStreamErrorState(false);
       if (this.pendingSeekSec !== null && this.streamAudio) {
         try {
           this.streamAudio.currentTime = this.pendingSeekSec;
@@ -252,15 +254,17 @@ export class YouTubeAdapter extends BasePlaybackAdapter {
       console.warn('[YouTubeAdapter] streamAudio error fired:', this.streamAudio?.error, e);
       this.isStreamingActive = false;
 
-      // Retry once with ?retry=1 to bypass stale upstream URLs before marking raw audio unavailable
-      if (this.streamAudioVideoId && this.streamRetryCount < 1) {
+      // Retry local/remote stream once, then fall back to /api/youtube/stream if local streamPort failed
+      const maxRetries = (window as unknown as { __MYUJIKU_STREAM_PORT__?: number }).__MYUJIKU_STREAM_PORT__ ? 2 : 1;
+      if (this.streamAudioVideoId && this.streamRetryCount < maxRetries) {
         this.streamRetryCount += 1;
         const vid = this.streamAudioVideoId;
+        const useCloudFallback = this.streamRetryCount >= 2;
         setTimeout(() => {
           if (this.streamAudioVideoId === vid) {
-            this.loadStreamForVideo(vid, true);
+            this.loadStreamForVideo(vid, true, useCloudFallback);
           }
-        }, 600);
+        }, 500);
         return;
       }
 
@@ -284,7 +288,7 @@ export class YouTubeAdapter extends BasePlaybackAdapter {
     });
   }
 
-  private loadStreamForVideo(videoId: string, forceRetry = false) {
+  private loadStreamForVideo(videoId: string, forceRetry = false, forceCloudFallback = false) {
     if (!videoId || typeof window === 'undefined') return;
     if (!forceRetry && this.streamAudioVideoId === videoId && this.streamAudio && this.streamAudio.src && !this.streamError) return;
 
@@ -299,7 +303,7 @@ export class YouTubeAdapter extends BasePlaybackAdapter {
 
     if (!this.streamAudio) return;
 
-    const streamPort = typeof window !== 'undefined'
+    const streamPort = typeof window !== 'undefined' && !forceCloudFallback
       ? (window as unknown as { __MYUJIKU_STREAM_PORT__?: number }).__MYUJIKU_STREAM_PORT__
       : null;
 
