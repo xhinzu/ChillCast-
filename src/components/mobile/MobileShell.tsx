@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { usePlayback } from '@/context/PlaybackContext';
 import { useRoom } from '@/context/RoomContext';
 import { useAmbient } from '@/context/AmbientContext';
+import { useSettings } from '@/lib/settings/useSettings';
 import {
   SavedPlaylistItem,
   PLAYLISTS_UPDATED_EVENT,
@@ -54,6 +55,8 @@ export default function MobileShell({
   } = usePlayback();
   const { room, roomStatus, canAdd, addToQueue } = useRoom();
   const { activeCount } = useAmbient();
+  const { settings: appSettings } = useSettings();
+  const showBetaDualVinyl = Boolean(appSettings.beta?.betaModeEnabled);
 
   const [savedPlaylists, setSavedPlaylists] = useState<SavedPlaylistItem[]>(() =>
     typeof window !== 'undefined' ? getSavedPlaylists() : []
@@ -314,20 +317,22 @@ export default function MobileShell({
                   </div>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setActiveView('vinyl')}
-                  className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)] text-left space-y-2 cursor-pointer active:scale-[0.98] transition"
-                >
-                  <svg className="w-5 h-5 text-[var(--accent)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <circle cx="12" cy="12" r="9" />
-                    <circle cx="12" cy="12" r="2.5" />
-                  </svg>
-                  <div>
-                    <p className="text-sm font-bold">Dual Vinyl DJ</p>
-                    <p className="text-[11px] text-[var(--muted)]">EQ, loops, cues &amp; FX</p>
-                  </div>
-                </button>
+                {showBetaDualVinyl && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveView('vinyl')}
+                    className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)] text-left space-y-2 cursor-pointer active:scale-[0.98] transition"
+                  >
+                    <svg className="w-5 h-5 text-[var(--accent)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <circle cx="12" cy="12" r="9" />
+                      <circle cx="12" cy="12" r="2.5" />
+                    </svg>
+                    <div>
+                      <p className="text-sm font-bold">Dual Vinyl DJ</p>
+                      <p className="text-[11px] text-[var(--muted)]">EQ, loops, cues &amp; FX</p>
+                    </div>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -693,7 +698,9 @@ export default function MobileShell({
             <div className="rounded-2xl bg-[var(--surface)] border border-[var(--border)] divide-y divide-[var(--border)] overflow-hidden">
               {[
                 { id: 'lyrics', title: 'Live Lyrics Stage', sub: 'Synced lyrics, styles & custom LRC' },
-                { id: 'vinyl', title: 'Dual Vinyl Pro DJ', sub: 'Two-deck mixer, EQ, loops, cues & sampler' },
+                ...(showBetaDualVinyl
+                  ? [{ id: 'vinyl', title: 'Dual Vinyl Pro DJ', sub: 'Two-deck mixer, EQ, loops, cues & sampler' }]
+                  : []),
                 { id: 'ambience', title: 'Ambience Mixer', sub: 'Layer rain, cafe & environmental audio' },
                 { id: 'together', title: 'Listen Together', sub: 'Real-time synchronized rooms' },
               ].map((item) => (

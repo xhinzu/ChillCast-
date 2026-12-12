@@ -185,6 +185,10 @@ export interface RadioSettings {
   lastPlaceCode: string | null;
 }
 
+export interface BetaSettings {
+  betaModeEnabled: boolean;
+}
+
 export interface AppSettings {
   version: number;
   appearance: AppearanceSettings;
@@ -196,6 +200,7 @@ export interface AppSettings {
   account: AccountSettings;
   shortcuts: ShortcutsSettings;
   radio: RadioSettings;
+  beta: BetaSettings;
 }
 
 export const DEFAULT_KEY_BINDINGS: Record<string, string> = {
@@ -339,6 +344,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
     showStationLogos: true,
     lastStationUuid: null,
     lastPlaceCode: null,
+  },
+  beta: {
+    betaModeEnabled: false,
   },
 };
 

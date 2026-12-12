@@ -14,6 +14,7 @@ import DiscordSection from './sections/DiscordSection';
 import AccountSection from './sections/AccountSection';
 import ShortcutsSection from './sections/ShortcutsSection';
 import AboutSection from './sections/AboutSection';
+import BetaSection from './sections/BetaSection';
 import {
   SettingsAppearanceIcon,
   SettingsGlowIcon,
@@ -43,6 +44,7 @@ export type SettingsSectionId =
   | 'discord'
   | 'account'
   | 'shortcuts'
+  | 'beta'
   | 'about';
 
 interface SectionMeta {
@@ -123,6 +125,13 @@ const SECTIONS: SectionMeta[] = [
     icon: SettingsShortcutsIcon,
     desc: 'Hotkeys and custom key bindings',
     keywords: ['shortcuts', 'hotkeys', 'keyboard', 'bindings', 'keys', 'play', 'pause', 'seek', 'volume'],
+  },
+  {
+    id: 'beta',
+    label: 'Beta Mode',
+    icon: SettingsAudioIcon,
+    desc: 'Experimental features like Dual Vinyl Pro DJ',
+    keywords: ['beta', 'experimental', 'dual vinyl', 'dj', 'mixer', 'preview'],
   },
   {
     id: 'about',
@@ -417,6 +426,7 @@ export default function SettingsModal({ isOpen, onClose, initialSection = 'appea
               {activeSection === 'discord' && <DiscordSection />}
               {activeSection === 'account' && <AccountSection />}
               {activeSection === 'shortcuts' && <ShortcutsSection />}
+              {activeSection === 'beta' && <BetaSection />}
               {activeSection === 'about' && <AboutSection onOpenLyricsSettings={onClose} />}
             </div>
 
