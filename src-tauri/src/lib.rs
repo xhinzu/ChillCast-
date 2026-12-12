@@ -205,6 +205,48 @@ fn hide_window(app_handle: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(windows)]
+fn apply_win_miniplayer_dwm(w: &tauri::WebviewWindow, enable: bool) {
+    #[repr(C)]
+    struct Margins {
+        left: i32,
+        right: i32,
+        top: i32,
+        bottom: i32,
+    }
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmExtendFrameIntoClientArea(hwnd: *mut std::ffi::c_void, margins: *const Margins) -> i32;
+        fn DwmSetWindowAttribute(
+            hwnd: *mut std::ffi::c_void,
+            attr: u32,
+            pv_attr: *const std::ffi::c_void,
+            cb_attr: u32,
+        ) -> i32;
+    }
+
+    if let Ok(hwnd) = w.hwnd() {
+        let raw = hwnd.0 as *mut std::ffi::c_void;
+        unsafe {
+            let margins = if enable {
+                Margins { left: -1, right: -1, top: -1, bottom: -1 }
+            } else {
+                Margins { left: 0, right: 0, top: 0, bottom: 0 }
+            };
+            let _ = DwmExtendFrameIntoClientArea(raw, &margins);
+
+            // DWMWA_WINDOW_CORNER_PREFERENCE = 33; 1 = DWMWCP_DONOTROUND, 0 = DWMWCP_DEFAULT
+            let corner_pref: u32 = if enable { 1 } else { 0 };
+            let _ = DwmSetWindowAttribute(
+                raw,
+                33,
+                &corner_pref as *const u32 as *const std::ffi::c_void,
+                std::mem::size_of::<u32>() as u32,
+            );
+        }
+    }
+}
+
 #[tauri::command]
 fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>) -> Result<(), String> {
     if let Some(w) = app_handle.get_webview_window("main") {
@@ -221,9 +263,11 @@ fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>)
             let _ = w.unmaximize();
             let _ = w.set_resizable(mode == "normal");
             let _ = w.set_decorations(false);
-            let _ = w.set_shadow(mode == "normal");
+            let _ = w.set_shadow(false);
             let _ = w.set_always_on_top(true);
             let _ = w.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+            #[cfg(windows)]
+            apply_win_miniplayer_dwm(&w, mode != "normal");
             let _ = w.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(120.0, 90.0))));
             let _ = w.set_size(tauri::Size::Logical(tauri::LogicalSize::new(win_w, win_h)));
 
@@ -243,7 +287,9 @@ fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>)
             let _ = w.set_focus();
         } else {
             let _ = w.set_always_on_top(false);
-            let _ = w.set_background_color(Some(tauri::window::Color(10, 10, 12, 255)));
+            #[cfg(windows)]
+            apply_win_miniplayer_dwm(&w, false);
+            let _ = w.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
             let _ = w.set_decorations(true);
             let _ = w.set_shadow(true);
             let _ = w.set_resizable(true);
