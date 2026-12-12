@@ -18,6 +18,7 @@ import { createAdapter, LocalAudioAdapter } from '@/lib/adapters';
 import { resolveNextAutoplayTrack, resolveAutoplayQueue, type AutoplayResult } from '@/lib/playback/autoplay';
 import { getSettings, updateSettings, SETTINGS_CHANGED_EVENT, type ShuffleMode } from '@/lib/settings/settings-store';
 import { getDspEngine } from '@/lib/audio/dsp-engine';
+import { getBackgroundAudioPlugin } from '@/lib/mobile/background-audio';
 import { selectSmartPicks, type SmartPickResult } from '@/lib/smartPicks';
 import { buildLocalSmartCandidates, fetchNewSuggestionCandidates } from '@/lib/playback/smart-pool';
 import {
@@ -1066,6 +1067,90 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
     }
     return 1.0;
   }, []);
+
+  // Sync Background Playback setting & native Android notification bar actions
+  const backgroundActionRefs = useRef({ play, pause, nextTrack, previousTrack });
+  useEffect(() => {
+    backgroundActionRefs.current = { play, pause, nextTrack, previousTrack };
+  }, [play, pause, nextTrack, previousTrack]);
+
+  useEffect(() => {
+    const plugin = getBackgroundAudioPlugin();
+    const syncSetting = () => {
+      const enabled = getSettings().playback.backgroundPlayback ?? true;
+      plugin?.setEnabled({ enabled }).catch(() => {});
+    };
+    syncSetting();
+    window.addEventListener(SETTINGS_CHANGED_EVENT, syncSetting);
+
+    let handlePromise: Promise<{ remove: () => Promise<void> }> | null = null;
+    if (plugin) {
+      handlePromise = plugin.addListener('mediaAction', ({ action }) => {
+        const actions = backgroundActionRefs.current;
+        if (action === 'play') void actions.play();
+        else if (action === 'pause') actions.pause();
+        else if (action === 'next') void actions.nextTrack();
+        else if (action === 'previous') void actions.previousTrack();
+      });
+    }
+
+    return () => {
+      window.removeEventListener(SETTINGS_CHANGED_EVENT, syncSetting);
+      handlePromise?.then((h) => h.remove()).catch(() => {});
+    };
+  }, []);
+
+  // Update Android notification bar & Web MediaSession whenever track or play state changes
+  useEffect(() => {
+    const isCurrentlyPlaying = playbackState === 'playing' || playbackState === 'buffering';
+    const plugin = getBackgroundAudioPlugin();
+    const bgEnabled = getSettings().playback.backgroundPlayback ?? true;
+
+    if (plugin) {
+      if (currentTrack && bgEnabled) {
+        plugin
+          .updateNowPlaying({
+            title: currentTrack.title || 'MyuJiku',
+            artist: currentTrack.artist || 'MyuJiku',
+            artworkUrl: currentTrack.artworkUrl || '',
+            isPlaying: playbackState === 'playing',
+          })
+          .catch(() => {});
+      } else if (!bgEnabled) {
+        plugin.stop().catch(() => {});
+      }
+    }
+
+    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+      try {
+        if (currentTrack) {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: currentTrack.title || 'MyuJiku',
+            artist: currentTrack.artist || 'MyuJiku',
+            album: currentTrack.album || 'MyuJiku',
+            artwork: currentTrack.artworkUrl
+              ? [{ src: currentTrack.artworkUrl, sizes: '512x512', type: 'image/jpeg' }]
+              : [],
+          });
+        }
+        navigator.mediaSession.playbackState = isCurrentlyPlaying ? 'playing' : 'paused';
+        navigator.mediaSession.setActionHandler('play', () => {
+          void backgroundActionRefs.current.play();
+        });
+        navigator.mediaSession.setActionHandler('pause', () => {
+          backgroundActionRefs.current.pause();
+        });
+        navigator.mediaSession.setActionHandler('nexttrack', () => {
+          void backgroundActionRefs.current.nextTrack();
+        });
+        navigator.mediaSession.setActionHandler('previoustrack', () => {
+          void backgroundActionRefs.current.previousTrack();
+        });
+      } catch {
+        // Ignore on browsers/webviews with partial MediaSession support
+      }
+    }
+  }, [currentTrack, playbackState]);
 
   return (
     <PlaybackContext.Provider

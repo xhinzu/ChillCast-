@@ -113,6 +113,7 @@ export interface PlaybackSettings {
   learnListeningHistory: boolean;
   autoplaySource: AutoplaySourceMode;
   miniplayerStyle: MiniplayerStyle;
+  backgroundPlayback: boolean;
 }
 
 export interface DesktopSettings {
@@ -289,6 +290,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     learnListeningHistory: true,
     autoplaySource: 'familiar',
     miniplayerStyle: 'normal',
+    backgroundPlayback: true,
   },
   desktop: {
     closeAction: 'ask',

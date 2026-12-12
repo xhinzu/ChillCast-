@@ -34,6 +34,31 @@ export default function PlaybackSection() {
         </button>
       </div>
 
+      {/* ─────────────────── BACKGROUND PLAYBACK (MOBILE) ─────────────────── */}
+      <div className="bg-[#17171a] border border-[#282830] rounded-xl p-4 flex items-center justify-between gap-4">
+        <div>
+          <h4 className="text-xs font-semibold text-white">Background Playback &amp; Notification Controls</h4>
+          <p className="text-[11px] text-zinc-400 mt-0.5">
+            Keep songs playing when the mobile app is minimized or screen is off, with Play/Pause/Next in your notification bar.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={playback.backgroundPlayback ?? true}
+          onClick={() => updateSettings('playback', { backgroundPlayback: !(playback.backgroundPlayback ?? true) })}
+          className={`w-11 h-6 rounded-full transition-colors p-0.5 shrink-0 cursor-pointer ${
+            (playback.backgroundPlayback ?? true) ? 'bg-[var(--accent)]' : 'bg-zinc-700'
+          }`}
+        >
+          <span
+            className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+              (playback.backgroundPlayback ?? true) ? 'translate-x-5' : 'translate-x-0'
+            }`}
+          />
+        </button>
+      </div>
+
       {/* ─────────────────── MINIPLAYER STYLE ─────────────────── */}
       <div className="bg-[#17171a] border border-[#282830] rounded-xl p-4 space-y-3">
         <div>
