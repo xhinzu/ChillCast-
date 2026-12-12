@@ -261,58 +261,54 @@ fn send_miniplayer_cmd(app_handle: AppHandle, payload: serde_json::Value) -> Res
 
 #[tauri::command]
 fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>) -> Result<(), String> {
-    let main_win = app_handle.get_webview_window("main");
-    let mp_win = app_handle.get_webview_window("miniplayer");
+    if let Some(w) = app_handle.get_webview_window("main") {
+        if enable {
+            let mode = style.unwrap_or_else(|| "normal".to_string());
+            let (win_w, win_h) = match mode.as_str() {
+                "dynamic_island" => (410.0, 155.0),
+                "scroll_wheel" => (360.0, 136.0),
+                "subtle_lyrics" => (450.0, 125.0),
+                _ => (380.0, 220.0),
+            };
+            let _ = w.show();
+            let _ = w.unminimize();
+            let _ = w.unmaximize();
+            let _ = w.set_resizable(mode == "normal");
+            let _ = w.set_decorations(false);
+            let _ = w.set_shadow(false);
+            let _ = w.set_always_on_top(true);
+            let _ = w.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+            #[cfg(windows)]
+            apply_win_miniplayer_dwm(&w, mode != "normal");
+            let _ = w.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(120.0, 90.0))));
+            let _ = w.set_size(tauri::Size::Logical(tauri::LogicalSize::new(win_w, win_h)));
 
-    if enable {
-        let Some(mp) = mp_win else {
-            return Err("Miniplayer window is not initialized".into());
-        };
-        let mode = style.unwrap_or_else(|| "normal".to_string());
-        let (win_w, win_h) = match mode.as_str() {
-            "dynamic_island" => (410.0, 155.0),
-            "scroll_wheel" => (360.0, 136.0),
-            "subtle_lyrics" => (450.0, 125.0),
-            _ => (380.0, 220.0),
-        };
-
-        let (pos_x, pos_y) = if let Some(ref w) = main_win {
             if let Ok(Some(mon)) = w.current_monitor() {
                 let scale = mon.scale_factor();
                 let mon_w = mon.size().width as f64 / scale;
                 let mon_h = mon.size().height as f64 / scale;
-                match mode.as_str() {
+                let (pos_x, pos_y) = match mode.as_str() {
                     "dynamic_island" => ((mon_w - win_w) / 2.0, 10.0),
                     "scroll_wheel" => (16.0, (mon_h - win_h - 48.0).max(16.0)),
                     "subtle_lyrics" => ((mon_w - win_w) / 2.0, (mon_h - win_h - 48.0).max(16.0)),
                     _ => ((mon_w - win_w - 24.0).max(16.0), (mon_h - win_h - 72.0).max(16.0)),
-                }
-            } else {
-                (100.0, 100.0)
+                };
+                let _ = w.set_position(tauri::Position::Logical(tauri::LogicalPosition::new(pos_x, pos_y)));
             }
+
+            let _ = w.set_focus();
         } else {
-            (100.0, 100.0)
-        };
-
-        let _ = mp.set_resizable(mode == "normal");
-        let _ = mp.set_size(tauri::Size::Logical(tauri::LogicalSize::new(win_w, win_h)));
-        let _ = mp.set_position(tauri::Position::Logical(tauri::LogicalPosition::new(pos_x, pos_y)));
-        #[cfg(windows)]
-        apply_win_miniplayer_dwm(&mp, true);
-        let _ = mp.show();
-        let _ = mp.unminimize();
-        let _ = mp.set_focus();
-
-        if let Some(ref w) = main_win {
-            let _ = w.hide();
-        }
-    } else {
-        if let Some(mp) = mp_win {
-            let _ = mp.hide();
-        }
-        if let Some(ref w) = main_win {
+            let _ = w.set_always_on_top(false);
+            #[cfg(windows)]
+            apply_win_miniplayer_dwm(&w, false);
+            let _ = w.set_background_color(Some(tauri::window::Color(10, 10, 12, 255)));
+            let _ = w.set_decorations(true);
+            let _ = w.set_shadow(true);
+            let _ = w.set_resizable(true);
+            let _ = w.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(320.0, 180.0))));
+            let _ = w.set_size(tauri::Size::Logical(tauri::LogicalSize::new(1280.0, 800.0)));
+            let _ = w.center();
             let _ = w.show();
-            let _ = w.unminimize();
             let _ = w.set_focus();
         }
     }
@@ -753,7 +749,8 @@ pub fn run() {
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(320.0, 180.0)
                 .resizable(true)
-                .background_color(tauri::window::Color(10, 10, 12, 255))
+                .transparent(true)
+                .background_color(tauri::window::Color(0, 0, 0, 0))
                 .drag_and_drop(false)
                 .devtools(true)
                 .additional_browser_args(
@@ -779,35 +776,6 @@ pub fn run() {
                     }
                 })
                 .build()?;
-
-            // Pre-create hidden transparent miniplayer window on main UI thread at startup
-            let mp_url_str = if cfg!(debug_assertions) {
-                "http://localhost:3000/miniplayer"
-            } else {
-                "https://myujiku.vercel.app/miniplayer"
-            };
-            if let Ok(mp_url) = mp_url_str.parse::<tauri::Url>() {
-                if let Ok(mp_win) = tauri::WebviewWindowBuilder::new(
-                    app,
-                    "miniplayer",
-                    tauri::WebviewUrl::External(mp_url),
-                )
-                .title("MyuJiku Miniplayer")
-                .inner_size(380.0, 220.0)
-                .min_inner_size(120.0, 90.0)
-                .visible(false)
-                .decorations(false)
-                .transparent(true)
-                .shadow(false)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .background_color(tauri::window::Color(0, 0, 0, 0))
-                .build()
-                {
-                    #[cfg(windows)]
-                    apply_win_miniplayer_dwm(&mp_win, true);
-                }
-            }
 
             Ok(())
         })

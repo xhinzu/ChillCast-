@@ -495,9 +495,9 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
       {/* 11. Mobile Browser APK Download Gate */}
       <MobileDownloadGate />
 
-      {/* 10. Floating Miniplayer Mode (web fallback; Tauri uses dedicated transparent window) */}
+      {/* 10. Floating Miniplayer Mode */}
       <Miniplayer
-        isOpen={showMiniplayer && !isTauri()}
+        isOpen={showMiniplayer}
         onClose={() => {
           setShowMiniplayer(false);
           if (isTauri()) {
