@@ -7,11 +7,13 @@ export interface BackgroundAudioPlugin {
     artist: string;
     artworkUrl: string;
     isPlaying: boolean;
+    positionMs?: number;
+    durationMs?: number;
   }): Promise<void>;
   stop(): Promise<void>;
   addListener(
     eventName: 'mediaAction',
-    cb: (data: { action: 'play' | 'pause' | 'next' | 'previous' }) => void
+    cb: (data: { action: 'play' | 'pause' | 'next' | 'previous' | 'seek'; positionSec?: number }) => void
   ): Promise<{ remove: () => Promise<void> }>;
 }
 

@@ -32,6 +32,15 @@ public class BackgroundAudioPlugin extends Plugin {
         }
     }
 
+    public static void dispatchMediaSeek(long positionMs) {
+        if (activeInstance != null) {
+            JSObject data = new JSObject();
+            data.put("action", "seek");
+            data.put("positionSec", positionMs / 1000.0);
+            activeInstance.notifyListeners("mediaAction", data);
+        }
+    }
+
     @PluginMethod
     public void setEnabled(PluginCall call) {
         boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
@@ -74,6 +83,8 @@ public class BackgroundAudioPlugin extends Plugin {
         String artist = call.getString("artist", "Playing in background");
         String artworkUrl = call.getString("artworkUrl", "");
         boolean isPlaying = Boolean.TRUE.equals(call.getBoolean("isPlaying", false));
+        long positionMs = call.getDouble("positionMs", 0.0).longValue();
+        long durationMs = call.getDouble("durationMs", 0.0).longValue();
 
         Intent intent = new Intent(ctx, MediaPlaybackService.class);
         intent.setAction(MediaPlaybackService.ACTION_UPDATE);
@@ -81,6 +92,8 @@ public class BackgroundAudioPlugin extends Plugin {
         intent.putExtra("artist", artist);
         intent.putExtra("artworkUrl", artworkUrl);
         intent.putExtra("isPlaying", isPlaying);
+        intent.putExtra("positionMs", positionMs);
+        intent.putExtra("durationMs", durationMs);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             ctx.startForegroundService(intent);

@@ -45,6 +45,8 @@ public class MediaPlaybackService extends Service {
     private String currentArtworkUrl = "";
     private Bitmap currentArtworkBitmap = null;
     private boolean currentIsPlaying = false;
+    private long currentPositionMs = 0L;
+    private long currentDurationMs = 0L;
 
     @Override
     public void onCreate() {
@@ -71,6 +73,13 @@ public class MediaPlaybackService extends Service {
             @Override
             public void onSkipToPrevious() {
                 BackgroundAudioPlugin.dispatchMediaAction("previous");
+            }
+
+            @Override
+            public void onSeekTo(long pos) {
+                currentPositionMs = Math.max(0L, pos);
+                BackgroundAudioPlugin.dispatchMediaSeek(pos);
+                updateNotificationAndSession();
             }
         });
         mediaSession.setActive(true);
@@ -114,6 +123,12 @@ public class MediaPlaybackService extends Service {
                     String artist = intent.getStringExtra("artist");
                     String artworkUrl = intent.getStringExtra("artworkUrl");
                     currentIsPlaying = intent.getBooleanExtra("isPlaying", false);
+                    if (intent.hasExtra("positionMs")) {
+                        currentPositionMs = Math.max(0L, intent.getLongExtra("positionMs", 0L));
+                    }
+                    if (intent.hasExtra("durationMs")) {
+                        currentDurationMs = Math.max(0L, intent.getLongExtra("durationMs", 0L));
+                    }
                     if (title != null && !title.isEmpty()) currentTitle = title;
                     if (artist != null && !artist.isEmpty()) currentArtist = artist;
 
@@ -171,13 +186,14 @@ public class MediaPlaybackService extends Service {
                 | PlaybackState.ACTION_PAUSE
                 | PlaybackState.ACTION_PLAY_PAUSE
                 | PlaybackState.ACTION_SKIP_TO_NEXT
-                | PlaybackState.ACTION_SKIP_TO_PREVIOUS;
+                | PlaybackState.ACTION_SKIP_TO_PREVIOUS
+                | PlaybackState.ACTION_SEEK_TO;
 
         PlaybackState state = new PlaybackState.Builder()
                 .setActions(actions)
                 .setState(
                         currentIsPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
-                        PlaybackState.PLAYBACK_POSITION_UNKNOWN,
+                        currentPositionMs,
                         currentIsPlaying ? 1.0f : 0.0f
                 )
                 .build();
@@ -186,6 +202,9 @@ public class MediaPlaybackService extends Service {
         MediaMetadata.Builder metaBuilder = new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, currentTitle)
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, currentArtist);
+        if (currentDurationMs > 0L) {
+            metaBuilder.putLong(MediaMetadata.METADATA_KEY_DURATION, currentDurationMs);
+        }
         if (currentArtworkBitmap != null) {
             metaBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, currentArtworkBitmap);
         }

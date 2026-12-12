@@ -286,6 +286,37 @@ export class YouTubeAdapter extends BasePlaybackAdapter {
         this.nextTrack();
       }
     });
+
+    // When minimized on mobile/Android, YouTube iframe pauses on visibilitychange=hidden;
+    // seamlessly hand off to native <audio> streamAudio so background playback continues.
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && this.state === 'playing' && this.currentVideoId) {
+          this.isDirectStreamFallback = true;
+          this.isStreamingActive = true;
+          if (this.player) {
+            try {
+              const cur = typeof this.player.getCurrentTime === 'function' ? this.player.getCurrentTime() : this.position;
+              if (typeof cur === 'number' && !isNaN(cur) && cur > 0.5 && this.streamAudio) {
+                if (Math.abs((this.streamAudio.currentTime || 0) - cur) > 1.5) {
+                  this.pendingSeekSec = cur;
+                  if (this.streamAudio.readyState >= 1) {
+                    this.streamAudio.currentTime = cur;
+                  }
+                }
+              }
+              if (typeof this.player.mute === 'function') this.player.mute();
+            } catch {}
+          }
+          if (!this.streamAudio || !this.streamAudio.src) {
+            this.loadStreamForVideo(this.currentVideoId);
+          } else if (this.streamAudio.paused) {
+            getDspEngine().resumeContext().catch(() => {});
+            this.streamAudio.play().catch(() => {});
+          }
+        }
+      });
+    }
   }
 
   private loadStreamForVideo(videoId: string, forceRetry = false, forceCloudFallback = false) {

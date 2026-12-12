@@ -1069,10 +1069,10 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // Sync Background Playback setting & native Android notification bar actions
-  const backgroundActionRefs = useRef({ play, pause, nextTrack, previousTrack });
+  const backgroundActionRefs = useRef({ play, pause, nextTrack, previousTrack, seek });
   useEffect(() => {
-    backgroundActionRefs.current = { play, pause, nextTrack, previousTrack };
-  }, [play, pause, nextTrack, previousTrack]);
+    backgroundActionRefs.current = { play, pause, nextTrack, previousTrack, seek };
+  }, [play, pause, nextTrack, previousTrack, seek]);
 
   useEffect(() => {
     const plugin = getBackgroundAudioPlugin();
@@ -1085,12 +1085,15 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
 
     let handlePromise: Promise<{ remove: () => Promise<void> }> | null = null;
     if (plugin) {
-      handlePromise = plugin.addListener('mediaAction', ({ action }) => {
+      handlePromise = plugin.addListener('mediaAction', (data) => {
         const actions = backgroundActionRefs.current;
-        if (action === 'play') void actions.play();
-        else if (action === 'pause') actions.pause();
-        else if (action === 'next') void actions.nextTrack();
-        else if (action === 'previous') void actions.previousTrack();
+        if (data.action === 'play') void actions.play();
+        else if (data.action === 'pause') actions.pause();
+        else if (data.action === 'next') void actions.nextTrack();
+        else if (data.action === 'previous') void actions.previousTrack();
+        else if (data.action === 'seek' && typeof data.positionSec === 'number') {
+          actions.seek(data.positionSec);
+        }
       });
     }
 
@@ -1100,57 +1103,82 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Update Android notification bar & Web MediaSession whenever track or play state changes
+  // Update Android notification bar & Web MediaSession whenever track, play state, or duration changes
   useEffect(() => {
     const isCurrentlyPlaying = playbackState === 'playing' || playbackState === 'buffering';
     const plugin = getBackgroundAudioPlugin();
     const bgEnabled = getSettings().playback.backgroundPlayback ?? true;
 
-    if (plugin) {
-      if (currentTrack && bgEnabled) {
-        plugin
-          .updateNowPlaying({
-            title: currentTrack.title || 'MyuJiku',
-            artist: currentTrack.artist || 'MyuJiku',
-            artworkUrl: currentTrack.artworkUrl || '',
-            isPlaying: playbackState === 'playing',
-          })
-          .catch(() => {});
-      } else if (!bgEnabled) {
-        plugin.stop().catch(() => {});
-      }
-    }
+    const pushMediaSessionUpdate = () => {
+      const posSec = Math.max(0, getCurrentTime() || 0);
+      const durSec = Math.max(0, duration || currentTrack?.duration || 0);
 
-    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
-      try {
-        if (currentTrack) {
-          navigator.mediaSession.metadata = new MediaMetadata({
-            title: currentTrack.title || 'MyuJiku',
-            artist: currentTrack.artist || 'MyuJiku',
-            album: currentTrack.album || 'MyuJiku',
-            artwork: currentTrack.artworkUrl
-              ? [{ src: currentTrack.artworkUrl, sizes: '512x512', type: 'image/jpeg' }]
-              : [],
-          });
+      if (plugin) {
+        if (currentTrack && bgEnabled) {
+          plugin
+            .updateNowPlaying({
+              title: currentTrack.title || 'MyuJiku',
+              artist: currentTrack.artist || 'MyuJiku',
+              artworkUrl: currentTrack.artworkUrl || '',
+              isPlaying: playbackState === 'playing',
+              positionMs: Math.round(posSec * 1000),
+              durationMs: Math.round(durSec * 1000),
+            })
+            .catch(() => {});
+        } else if (!bgEnabled) {
+          plugin.stop().catch(() => {});
         }
-        navigator.mediaSession.playbackState = isCurrentlyPlaying ? 'playing' : 'paused';
-        navigator.mediaSession.setActionHandler('play', () => {
-          void backgroundActionRefs.current.play();
-        });
-        navigator.mediaSession.setActionHandler('pause', () => {
-          backgroundActionRefs.current.pause();
-        });
-        navigator.mediaSession.setActionHandler('nexttrack', () => {
-          void backgroundActionRefs.current.nextTrack();
-        });
-        navigator.mediaSession.setActionHandler('previoustrack', () => {
-          void backgroundActionRefs.current.previousTrack();
-        });
-      } catch {
-        // Ignore on browsers/webviews with partial MediaSession support
       }
-    }
-  }, [currentTrack, playbackState]);
+
+      if (typeof navigator !== 'undefined' && 'mediaSession' in navigator) {
+        try {
+          if (currentTrack) {
+            navigator.mediaSession.metadata = new MediaMetadata({
+              title: currentTrack.title || 'MyuJiku',
+              artist: currentTrack.artist || 'MyuJiku',
+              album: currentTrack.album || 'MyuJiku',
+              artwork: currentTrack.artworkUrl
+                ? [{ src: currentTrack.artworkUrl, sizes: '512x512', type: 'image/jpeg' }]
+                : [],
+            });
+          }
+          navigator.mediaSession.playbackState = isCurrentlyPlaying ? 'playing' : 'paused';
+          if (durSec > 0 && typeof navigator.mediaSession.setPositionState === 'function') {
+            navigator.mediaSession.setPositionState({
+              duration: durSec,
+              playbackRate: 1.0,
+              position: Math.min(posSec, durSec),
+            });
+          }
+          navigator.mediaSession.setActionHandler('play', () => {
+            void backgroundActionRefs.current.play();
+          });
+          navigator.mediaSession.setActionHandler('pause', () => {
+            backgroundActionRefs.current.pause();
+          });
+          navigator.mediaSession.setActionHandler('nexttrack', () => {
+            void backgroundActionRefs.current.nextTrack();
+          });
+          navigator.mediaSession.setActionHandler('previoustrack', () => {
+            void backgroundActionRefs.current.previousTrack();
+          });
+          navigator.mediaSession.setActionHandler('seekto', (details) => {
+            if (typeof details.seekTime === 'number') {
+              backgroundActionRefs.current.seek(details.seekTime);
+            }
+          });
+        } catch {
+          // Ignore on browsers/webviews with partial MediaSession support
+        }
+      }
+    };
+
+    pushMediaSessionUpdate();
+
+    if (!isCurrentlyPlaying || !currentTrack) return;
+    const syncTimer = window.setInterval(pushMediaSessionUpdate, 5000);
+    return () => window.clearInterval(syncTimer);
+  }, [currentTrack, playbackState, duration, getCurrentTime]);
 
   return (
     <PlaybackContext.Provider
