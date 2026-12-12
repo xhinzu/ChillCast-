@@ -753,8 +753,7 @@ pub fn run() {
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(320.0, 180.0)
                 .resizable(true)
-                .transparent(true)
-                .background_color(tauri::window::Color(0, 0, 0, 0))
+                .background_color(tauri::window::Color(10, 10, 12, 255))
                 .drag_and_drop(false)
                 .devtools(true)
                 .additional_browser_args(

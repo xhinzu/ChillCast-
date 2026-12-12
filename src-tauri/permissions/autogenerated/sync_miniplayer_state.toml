@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sync-miniplayer-state"
+description = "Enables the sync_miniplayer_state command without any pre-configured scope."
+commands.allow = ["sync_miniplayer_state"]
+
+[[permission]]
+identifier = "deny-sync-miniplayer-state"
+description = "Denies the sync_miniplayer_state command without any pre-configured scope."
+commands.deny = ["sync_miniplayer_state"]

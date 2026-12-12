@@ -4,7 +4,8 @@
   "description": "Default permissions for MyuJiku",
   "local": true,
   "windows": [
-    "main"
+    "main",
+    "miniplayer"
   ],
   "permissions": [
     "core:default",
@@ -21,6 +22,8 @@
     "allow-quit-app",
     "allow-update-tray-tooltip",
     "allow-toggle-miniplayer",
+    "allow-sync-miniplayer-state",
+    "allow-send-miniplayer-cmd",
     "allow-get-stream-port",
     "allow-get-youtube-stream-url"
   ],

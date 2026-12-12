@@ -13,6 +13,8 @@ fn main() {
                 "quit_app",
                 "update_tray_tooltip",
                 "toggle_miniplayer",
+                "sync_miniplayer_state",
+                "send_miniplayer_cmd",
                 "get_stream_port",
                 "get_youtube_stream_url",
             ]),
