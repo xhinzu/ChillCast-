@@ -39,11 +39,10 @@ const FIRST_RUN_TOAST_KEY = 'myujiku_discord_toast_dismissed';
  */
 export default function DiscordPresenceBridge() {
   const { currentTrack, isPlaying, currentTime, duration } = usePlayback();
-  const { room, roomStatus, createRoom, joinRoom } = useRoom();
+  const { room, roomStatus, joinRoom } = useRoom();
   const { isRadioActive, activeStation, icyMeta, streamStatus } = useRadio();
   const { user } = useAuth();
   const elementRef = useRef<HTMLDivElement | null>(null);
-  const autoRoomAttemptedRef = useRef<boolean>(false);
   const relayChannelRef = useRef<ReturnType<NonNullable<ReturnType<typeof getSupabaseBrowserClient>>['channel']> | null>(null);
   const localPlayingRef = useRef<boolean>(false);
 
@@ -169,22 +168,6 @@ export default function DiscordPresenceBridge() {
       getSettings().discord.listenTogetherButton ?? getDiscordPresenceListenTogether();
     const showRoomButton = shareRoom || listenTogether;
     const activeRoomCode = showRoomButton && room && roomStatus === 'connected' ? room.code : '';
-
-    // Auto-host a synced Together room when Listen Together button is enabled, user is logged in, and playing
-    if (
-      isEnabled &&
-      !hideDetails &&
-      listenTogether &&
-      user &&
-      currentTrack &&
-      isPlaying &&
-      !room &&
-      roomStatus === 'idle' &&
-      !autoRoomAttemptedRef.current
-    ) {
-      autoRoomAttemptedRef.current = true;
-      void createRoom('Listen Together');
-    }
 
     const isLiveRadio = isRadioActive && Boolean(activeStation?.isReal);
 
@@ -403,7 +386,7 @@ export default function DiscordPresenceBridge() {
         });
       }
     }
-  }, [currentTrack, isPlaying, currentTime, duration, room, roomStatus, createRoom, user, isRadioActive, activeStation, icyMeta, streamStatus]);
+  }, [currentTrack, isPlaying, currentTime, duration, room, roomStatus, isRadioActive, activeStation, icyMeta, streamStatus]);
 
   // Synchronize when settings change via custom events or storage
   useEffect(() => {
