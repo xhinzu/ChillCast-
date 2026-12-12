@@ -14,6 +14,7 @@ import { isTauri, setDesktopDiscordClientId } from '@/lib/desktop';
 export const DISCORD_PRESENCE_STORAGE_KEY = 'myujiku_discord_presence_enabled';
 export const DISCORD_PRESENCE_HIDE_DETAILS_KEY = 'myujiku_discord_presence_hide_details';
 export const DISCORD_PRESENCE_SHARE_ROOM_KEY = 'myujiku_discord_presence_share_room';
+export const DISCORD_PRESENCE_LISTEN_TOGETHER_KEY = 'myujiku_discord_presence_listen_together';
 export const DISCORD_CUSTOM_CLIENT_ID_KEY = 'myujiku_discord_custom_client_id';
 export const DISCORD_SETTINGS_CHANGED_EVENT = 'myujiku_discord_settings_changed';
 
@@ -87,6 +88,31 @@ export function setDiscordPresenceShareRoom(share: boolean): void {
     );
   } catch (err) {
     console.warn('Failed to persist Discord share room setting:', err);
+  }
+}
+
+export function getDiscordPresenceListenTogether(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const val = localStorage.getItem(DISCORD_PRESENCE_LISTEN_TOGETHER_KEY);
+    if (val === null) {
+      return isTauri();
+    }
+    return val === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setDiscordPresenceListenTogether(enabled: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(DISCORD_PRESENCE_LISTEN_TOGETHER_KEY, enabled ? 'true' : 'false');
+    window.dispatchEvent(
+      new CustomEvent(DISCORD_SETTINGS_CHANGED_EVENT, { detail: { listenTogetherButton: enabled } })
+    );
+  } catch (err) {
+    console.warn('Failed to persist Discord Listen Together setting:', err);
   }
 }
 

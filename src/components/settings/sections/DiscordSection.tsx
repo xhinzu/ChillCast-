@@ -14,6 +14,7 @@ import {
   isValidDiscordWebhookUrl,
 } from '@/lib/discord/webhook';
 import { copyDiscordCustomStatus } from '@/lib/discord/custom-status';
+import { setDiscordPresenceListenTogether } from '@/lib/discord/presence-settings';
 import { useSettings } from '@/lib/settings/useSettings';
 import { SettingsCheckIcon, SettingsCloseIcon } from '../SettingsIcons';
 
@@ -465,7 +466,7 @@ export default function DiscordSection() {
                 Share room link with friends
               </label>
               <p className="text-[10px] text-zinc-400">
-                Adds a &quot;Join room&quot; button in Discord so friends can listen together when you&apos;re in a Together room.
+                Adds a &quot;Listen Together&quot; button in Discord so friends can join your Together room.
               </p>
             </div>
 
@@ -482,6 +483,44 @@ export default function DiscordSection() {
               <span
                 className={`pointer-events-none inline-block h-4 w-4 transform rounded-full shadow-lg ring-0 transition duration-200 ease-in-out ${
                   settings.discord.shareRoom ? 'translate-x-4 bg-black' : 'translate-x-0 bg-zinc-400'
+                }`}
+              />
+            </button>
+          </div>
+        )}
+
+        {/* Toggle 4: Auto Listen Together button */}
+        {settings.discord.presenceEnabled && !settings.discord.hideDetails && (
+          <div className="pt-3 border-t border-[#22222a] flex items-center justify-between gap-4 animate-in fade-in duration-150">
+            <div>
+              <label
+                htmlFor="discord-presence-listen-together"
+                className="text-xs font-medium text-zinc-200 cursor-pointer select-none block"
+              >
+                Listen Together button
+              </label>
+              <p className="text-[10px] text-zinc-400">
+                Automatically hosts a synced room so friends who click &quot;Listen Together&quot; in Discord and are logged in listen to the same music with you.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              id="discord-presence-listen-together"
+              role="switch"
+              aria-checked={settings.discord.listenTogetherButton ?? true}
+              onClick={() => {
+                const nextVal = !(settings.discord.listenTogetherButton ?? true);
+                updateSettings('discord', { listenTogetherButton: nextVal });
+                setDiscordPresenceListenTogether(nextVal);
+              }}
+              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                (settings.discord.listenTogetherButton ?? true) ? 'bg-white' : 'bg-[#2e2e36]'
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full shadow-lg ring-0 transition duration-200 ease-in-out ${
+                  (settings.discord.listenTogetherButton ?? true) ? 'translate-x-4 bg-black' : 'translate-x-0 bg-zinc-400'
                 }`}
               />
             </button>

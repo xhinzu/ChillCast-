@@ -126,6 +126,7 @@ export interface DiscordSettings {
   presenceEnabled: boolean;
   hideDetails: boolean;
   shareRoom: boolean;
+  listenTogetherButton: boolean;
   customClientId: string;
   webhookUrl: string; // Sensitive, omitted from export
   webhookEnabled: boolean;
@@ -301,6 +302,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     presenceEnabled: false, // will be migrated with isTauri() check
     hideDetails: false,
     shareRoom: true,
+    listenTogetherButton: true,
     customClientId: '',
     webhookUrl: '',
     webhookEnabled: false,

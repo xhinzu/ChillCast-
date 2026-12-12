@@ -288,7 +288,7 @@ impl DiscordIpc {
             if let Some(ref room_link) = payload.room_url {
                 if !hide && room_link.starts_with("https://") && room_link.len() <= 512 {
                     buttons.push(json!({
-                        "label": "Join room",
+                        "label": "Listen Together",
                         "url": room_link
                     }));
                 }
