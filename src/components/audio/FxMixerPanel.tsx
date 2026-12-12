@@ -329,7 +329,10 @@ export default function FxMixerPanel({
           <button
             type="button"
             onClick={() => {
-              const adapter = (window as unknown as { __ytAdapter?: { syncAudioSettings?: () => void } }).__ytAdapter;
+              const adapter = (window as unknown as {
+                __ytAdapter?: { retryRawAudioStream?: () => void; syncAudioSettings?: () => void };
+              }).__ytAdapter;
+              adapter?.retryRawAudioStream?.();
               adapter?.syncAudioSettings?.();
               setStatusNotice('Retrying raw audio DSP stream...');
             }}

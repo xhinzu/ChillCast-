@@ -49,10 +49,19 @@ export class YouTubeAdapter extends BasePlaybackAdapter {
   private isNoiseGateActive = false;
   private shouldPlayOnReady = false;
   private streamError = false;
+  private streamRetryCount = 0;
   private mirrorAttemptedForId: string | null = null;
 
   public hasRawAudioAccess(): boolean {
     return !this.streamError;
+  }
+
+  public retryRawAudioStream(): void {
+    const vid = this.currentVideoId || this.streamAudioVideoId;
+    if (!vid) return;
+    this.streamRetryCount = 0;
+    this.setStreamErrorState(false);
+    this.loadStreamForVideo(vid, true);
   }
 
   private setStreamErrorState(val: boolean): void {
@@ -116,7 +125,27 @@ export class YouTubeAdapter extends BasePlaybackAdapter {
     dspMethod();
     dsp.resumeContext().catch(() => {});
     if (enabled && this.currentVideoId) {
-      this.loadStreamForVideo(this.currentVideoId);
+      // Sync streamAudio to the YouTube iframe's current playback time when FX turns on mid-song
+      if (this.player && typeof this.player.getCurrentTime === 'function') {
+        try {
+          const cur = this.player.getCurrentTime();
+          if (typeof cur === 'number' && !isNaN(cur) && cur > 0.5) {
+            if (!this.isStreamingActive || this.streamAudio?.paused) {
+              this.pendingSeekSec = cur;
+              if (this.streamAudio && this.streamAudio.readyState >= 1) {
+                try {
+                  this.streamAudio.currentTime = cur;
+                } catch {}
+              }
+            }
+          }
+        } catch {}
+      }
+      if (this.streamError) {
+        this.retryRawAudioStream();
+      } else {
+        this.loadStreamForVideo(this.currentVideoId);
+      }
     }
     this.enforceAudioRouting();
   }
@@ -222,6 +251,19 @@ export class YouTubeAdapter extends BasePlaybackAdapter {
     this.streamAudio.addEventListener('error', (e) => {
       console.warn('[YouTubeAdapter] streamAudio error fired:', this.streamAudio?.error, e);
       this.isStreamingActive = false;
+
+      // Retry once with ?retry=1 to bypass stale upstream URLs before marking raw audio unavailable
+      if (this.streamAudioVideoId && this.streamRetryCount < 1) {
+        this.streamRetryCount += 1;
+        const vid = this.streamAudioVideoId;
+        setTimeout(() => {
+          if (this.streamAudioVideoId === vid) {
+            this.loadStreamForVideo(vid, true);
+          }
+        }, 600);
+        return;
+      }
+
       this.setStreamErrorState(true);
       if (this.player) {
         try {
@@ -242,11 +284,14 @@ export class YouTubeAdapter extends BasePlaybackAdapter {
     });
   }
 
-  private loadStreamForVideo(videoId: string) {
+  private loadStreamForVideo(videoId: string, forceRetry = false) {
     if (!videoId || typeof window === 'undefined') return;
-    if (this.streamAudioVideoId === videoId && this.streamAudio && this.streamAudio.src && !this.streamError) return;
+    if (!forceRetry && this.streamAudioVideoId === videoId && this.streamAudio && this.streamAudio.src && !this.streamError) return;
 
-    console.log('[YouTubeAdapter] loadStreamForVideo starting for videoId:', videoId);
+    console.log('[YouTubeAdapter] loadStreamForVideo starting for videoId:', videoId, forceRetry ? '(retry)' : '');
+    if (!forceRetry) {
+      this.streamRetryCount = 0;
+    }
     this.isStreamingActive = false;
     this.setStreamErrorState(false);
     this.streamAudioVideoId = videoId;
@@ -259,9 +304,9 @@ export class YouTubeAdapter extends BasePlaybackAdapter {
       : null;
 
     if (streamPort) {
-      this.streamAudio.src = `http://127.0.0.1:${streamPort}/stream?v=${videoId}`;
+      this.streamAudio.src = `http://127.0.0.1:${streamPort}/stream?v=${videoId}${forceRetry ? '&retry=1' : ''}`;
     } else {
-      this.streamAudio.src = `/api/youtube/stream?v=${videoId}`;
+      this.streamAudio.src = `/api/youtube/stream?v=${videoId}${forceRetry ? '&retry=1' : ''}`;
     }
 
     this.position = 0;

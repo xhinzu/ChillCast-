@@ -26,7 +26,7 @@ function findYtDlpBinary(): string {
   return 'yt-dlp';
 }
 
-async function resolveViaInnertube(videoId: string): Promise<string> {
+async function resolveViaInnertubeCandidates(videoId: string): Promise<string[]> {
   const clients = [
     {
       ua: 'com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12L; Quest 3 Build/SQ3A.220605.009.A1) gzip',
@@ -35,6 +35,30 @@ async function resolveViaInnertube(videoId: string): Promise<string> {
           clientName: 'ANDROID_VR',
           clientVersion: '1.56.21',
           androidSdkVersion: 32,
+          hl: 'en',
+          gl: 'US',
+        },
+      },
+    },
+    {
+      ua: 'com.google.android.apps.youtube.music/6.42.52 (Linux; U; Android 14; en_US; Pixel 8 Pro Build/AP1A.240405.002) gzip',
+      context: {
+        client: {
+          clientName: 'ANDROID_MUSIC',
+          clientVersion: '6.42.52',
+          androidSdkVersion: 34,
+          hl: 'en',
+          gl: 'US',
+        },
+      },
+    },
+    {
+      ua: 'com.google.android.youtube/19.09.37 (Linux; U; Android 11) gzip',
+      context: {
+        client: {
+          clientName: 'ANDROID_TESTSUITE',
+          clientVersion: '1.9',
+          androidSdkVersion: 30,
           hl: 'en',
           gl: 'US',
         },
@@ -66,6 +90,8 @@ async function resolveViaInnertube(videoId: string): Promise<string> {
       },
     },
   ];
+
+  const urls: string[] = [];
 
   for (const cfg of clients) {
     try {
@@ -103,18 +129,50 @@ async function resolveViaInnertube(videoId: string): Promise<string> {
           return (b.bitrate || 0) - (a.bitrate || 0);
         });
 
-      if (audioFormats.length > 0 && audioFormats[0].url) {
-        return audioFormats[0].url;
+      for (const fmt of audioFormats) {
+        if (fmt.url && !urls.includes(fmt.url)) {
+          urls.push(fmt.url);
+          break; // one best audio format per client
+        }
       }
     } catch {
       // try next Innertube client
     }
   }
 
-  throw new Error('No audio formats returned by Innertube');
+  return urls;
 }
 
-function getDirectStreamUrl(videoId: string): Promise<string> {
+async function resolveViaInnertube(videoId: string): Promise<string> {
+  const candidates = await resolveViaInnertubeCandidates(videoId);
+  if (candidates.length === 0) {
+    throw new Error('No audio formats returned by Innertube');
+  }
+  for (const url of candidates) {
+    try {
+      const probe = await fetch(url, {
+        headers: {
+          Range: 'bytes=0-1',
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        },
+        signal: AbortSignal.timeout(4500),
+      });
+      if (probe.ok || probe.status === 206) {
+        probe.body?.cancel().catch(() => {});
+        return url;
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+  return candidates[0];
+}
+
+function getDirectStreamUrl(videoId: string, forceRefresh = false): Promise<string> {
+  if (forceRefresh) {
+    urlCache.delete(videoId);
+  }
   const cached = urlCache.get(videoId);
   if (cached && cached.expiresAt > Date.now()) {
     return Promise.resolve(cached.url);
@@ -182,13 +240,14 @@ function getDirectStreamUrl(videoId: string): Promise<string> {
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const videoId = searchParams.get('v');
+  const forceRefresh = searchParams.get('retry') === '1';
 
   if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
     return NextResponse.json({ error: 'Valid 11-char videoId required' }, { status: 400 });
   }
 
   try {
-    const directUrl = await getDirectStreamUrl(videoId);
+    let directUrl = await getDirectStreamUrl(videoId, forceRefresh);
     const rangeHeader = req.headers.get('range');
 
     const headers: Record<string, string> = {
@@ -199,10 +258,16 @@ export async function GET(req: NextRequest) {
       headers['Range'] = rangeHeader;
     }
 
-    const upstreamRes = await fetch(directUrl, { headers });
+    let upstreamRes = await fetch(directUrl, { headers });
 
     if (!upstreamRes.ok && upstreamRes.status !== 206) {
-      // Clear cache on failure
+      // Clear cache and retry once with fresh Innertube resolution
+      urlCache.delete(videoId);
+      directUrl = await getDirectStreamUrl(videoId, true);
+      upstreamRes = await fetch(directUrl, { headers });
+    }
+
+    if (!upstreamRes.ok && upstreamRes.status !== 206) {
       urlCache.delete(videoId);
       return NextResponse.json(
         { error: `Upstream error ${upstreamRes.status}` },
