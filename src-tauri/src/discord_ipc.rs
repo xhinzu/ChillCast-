@@ -273,7 +273,7 @@ impl DiscordIpc {
                 "name": "MyuJiku",
                 "details": details,
                 "state": state,
-                "status_display_type": 1, // Display song title in member list
+                "status_display_type": 2, // 2 = Display details (song title) in member list
             });
 
             // Timestamps: ONLY when playing and NOT hidden
