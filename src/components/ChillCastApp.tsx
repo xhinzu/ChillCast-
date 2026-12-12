@@ -56,9 +56,12 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
   const miniplayerStyle = settings.playback.miniplayerStyle ?? 'normal';
   const isDesktopMiniplayer = isTauri() && showMiniplayer;
 
+  const wasMiniplayerRef = useRef<boolean>(false);
+
   useEffect(() => {
     if (typeof document === 'undefined' || !isTauri()) return;
     if (showMiniplayer) {
+      wasMiniplayerRef.current = true;
       document.documentElement.classList.add('miniplayer-transparent');
       document.documentElement.style.setProperty('background', 'transparent', 'important');
       document.body.style.setProperty('background', 'transparent', 'important');
@@ -67,6 +70,10 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
       document.documentElement.classList.remove('miniplayer-transparent');
       document.documentElement.style.removeProperty('background');
       document.body.style.removeProperty('background');
+      if (wasMiniplayerRef.current) {
+        wasMiniplayerRef.current = false;
+        toggleDesktopMiniplayer(false).catch(() => {});
+      }
     }
   }, [showMiniplayer, miniplayerStyle]);
   const showMiniplayerRef = useRef<boolean>(false);
@@ -417,13 +424,7 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
           onToggleNowPlaying={() => setShowNowPlaying((prev) => !prev)}
           isNowPlayingOpen={showNowPlaying}
           onToggleMiniplayer={() => {
-            setShowMiniplayer((prev) => {
-              const next = !prev;
-              if (isTauri()) {
-                toggleDesktopMiniplayer(next, miniplayerStyle).catch(() => {});
-              }
-              return next;
-            });
+            setShowMiniplayer((prev) => !prev);
           }}
           isMiniplayerOpen={showMiniplayer}
         />

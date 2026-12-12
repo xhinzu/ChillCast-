@@ -260,7 +260,7 @@ fn send_miniplayer_cmd(app_handle: AppHandle, payload: serde_json::Value) -> Res
 }
 
 #[tauri::command]
-fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>) -> Result<(), String> {
+async fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>) -> Result<(), String> {
     let main_win = app_handle.get_webview_window("main");
 
     if enable {
@@ -272,14 +272,23 @@ fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>)
             _ => (380.0, 220.0),
         };
 
-        if let Some(ref w) = main_win {
-            let _ = w.hide();
-        }
-
-        // Close existing miniplayer window so style/URL/transparency initializes cleanly
-        if let Some(existing) = app_handle.get_webview_window("miniplayer") {
-            let _ = existing.close();
-        }
+        let (pos_x, pos_y) = if let Some(ref w) = main_win {
+            if let Ok(Some(mon)) = w.current_monitor() {
+                let scale = mon.scale_factor();
+                let mon_w = mon.size().width as f64 / scale;
+                let mon_h = mon.size().height as f64 / scale;
+                match mode.as_str() {
+                    "dynamic_island" => ((mon_w - win_w) / 2.0, 10.0),
+                    "scroll_wheel" => (16.0, (mon_h - win_h - 48.0).max(16.0)),
+                    "subtle_lyrics" => ((mon_w - win_w) / 2.0, (mon_h - win_h - 48.0).max(16.0)),
+                    _ => ((mon_w - win_w - 24.0).max(16.0), (mon_h - win_h - 72.0).max(16.0)),
+                }
+            } else {
+                (100.0, 100.0)
+            }
+        } else {
+            (100.0, 100.0)
+        };
 
         let base_url = if cfg!(debug_assertions) {
             "http://localhost:3000"
@@ -290,45 +299,47 @@ fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>)
             .parse()
             .map_err(|e| format!("Invalid miniplayer URL: {}", e))?;
 
-        let mut builder = tauri::WebviewWindowBuilder::new(
-            &app_handle,
-            "miniplayer",
-            tauri::WebviewUrl::External(target_url),
-        )
-        .title("MyuJiku Miniplayer")
-        .inner_size(win_w, win_h)
-        .min_inner_size(120.0, 90.0)
-        .resizable(mode == "normal")
-        .decorations(false)
-        .transparent(true)
-        .shadow(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .background_color(tauri::window::Color(0, 0, 0, 0));
-
         if let Some(ref w) = main_win {
-            if let Ok(Some(mon)) = w.current_monitor() {
-                let scale = mon.scale_factor();
-                let mon_w = mon.size().width as f64 / scale;
-                let mon_h = mon.size().height as f64 / scale;
-                let (pos_x, pos_y) = match mode.as_str() {
-                    "dynamic_island" => ((mon_w - win_w) / 2.0, 10.0),
-                    "scroll_wheel" => (16.0, (mon_h - win_h - 48.0).max(16.0)),
-                    "subtle_lyrics" => ((mon_w - win_w) / 2.0, (mon_h - win_h - 48.0).max(16.0)),
-                    _ => ((mon_w - win_w - 24.0).max(16.0), (mon_h - win_h - 72.0).max(16.0)),
-                };
-                builder = builder.position(pos_x, pos_y);
-            }
+            let _ = w.hide();
         }
 
-        let mp = builder.build().map_err(|e| format!("Failed to create miniplayer window: {}", e))?;
-        #[cfg(windows)]
-        apply_win_miniplayer_dwm(&mp, true);
-        let _ = mp.show();
-        let _ = mp.set_focus();
+        if let Some(mp) = app_handle.get_webview_window("miniplayer") {
+            let _ = mp.set_resizable(mode == "normal");
+            let _ = mp.set_size(tauri::Size::Logical(tauri::LogicalSize::new(win_w, win_h)));
+            let _ = mp.set_position(tauri::Position::Logical(tauri::LogicalPosition::new(pos_x, pos_y)));
+            let _ = mp.navigate(target_url);
+            #[cfg(windows)]
+            apply_win_miniplayer_dwm(&mp, true);
+            let _ = mp.show();
+            let _ = mp.set_focus();
+        } else {
+            let mp = tauri::WebviewWindowBuilder::new(
+                &app_handle,
+                "miniplayer",
+                tauri::WebviewUrl::External(target_url),
+            )
+            .title("MyuJiku Miniplayer")
+            .inner_size(win_w, win_h)
+            .min_inner_size(120.0, 90.0)
+            .position(pos_x, pos_y)
+            .resizable(mode == "normal")
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .background_color(tauri::window::Color(0, 0, 0, 0))
+            .build()
+            .map_err(|e| format!("Failed to create miniplayer window: {}", e))?;
+
+            #[cfg(windows)]
+            apply_win_miniplayer_dwm(&mp, true);
+            let _ = mp.show();
+            let _ = mp.set_focus();
+        }
     } else {
-        if let Some(existing) = app_handle.get_webview_window("miniplayer") {
-            let _ = existing.close();
+        if let Some(mp) = app_handle.get_webview_window("miniplayer") {
+            let _ = mp.hide();
         }
         if let Some(ref w) = main_win {
             let _ = w.show();
