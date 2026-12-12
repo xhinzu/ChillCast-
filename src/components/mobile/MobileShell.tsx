@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from 'react';
 import Image from 'next/image';
-import Link from 'next/link';
 import { usePlayback } from '@/context/PlaybackContext';
 import { useRoom } from '@/context/RoomContext';
 import { useAmbient } from '@/context/AmbientContext';
@@ -13,6 +12,7 @@ import {
   getSavedPlaylists,
   addTrackToPlaylist,
   removeTrackFromPlaylist,
+  deletePlaylist,
 } from '@/lib/playlist-storage';
 import type { YouTubeSearchResult } from '@/app/api/youtube/search/route';
 import type { TrackInfo } from '@/types/playback';
@@ -27,6 +27,7 @@ import AmbientSoundMixer from '@/components/AmbientSoundMixer';
 import RoomLobbyView from '@/components/rooms/RoomLobbyView';
 import RoomMainView from '@/components/rooms/RoomMainView';
 import MobileNowPlayingSheet from './MobileNowPlayingSheet';
+import MobileWorldRadioView from './MobileWorldRadioView';
 
 interface MobileShellProps {
   activeView: string;
@@ -126,7 +127,8 @@ export default function MobileShell({
     activeView === 'vinyl' ||
     activeView === 'ambience' ||
     activeView === 'mixer' ||
-    activeView === 'together';
+    activeView === 'together' ||
+    activeView === 'radio';
 
   const activeTab: 'home' | 'search' | 'library' | 'studio' =
     activeView === 'search'
@@ -173,6 +175,37 @@ export default function MobileShell({
   return (
     <div className="md:hidden fixed inset-0 flex flex-col bg-[var(--bg-base)] text-[var(--text)] select-none overflow-hidden">
       {/* ============================================================= */}
+      {/* TOP TITLE BAR (MyuJiku icon + title like desktop)             */}
+      {/* ============================================================= */}
+      <header className="shrink-0 flex items-center justify-between px-4 py-2.5 bg-[var(--bg-base)]/90 backdrop-blur-xl border-b border-[var(--border)] z-30">
+        <button
+          type="button"
+          onClick={() => setActiveView('home')}
+          className="flex items-center gap-2 cursor-pointer"
+        >
+          <div className="w-7 h-7 rounded-lg overflow-hidden bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center p-1 shrink-0">
+            <Image src="/myujiku-logo.png" alt="MyuJiku" width={24} height={24} className="w-full h-full object-contain" unoptimized />
+          </div>
+          <span className="text-sm font-extrabold tracking-tight">MyuJiku</span>
+        </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsSettingsOpen(true)}
+            className="w-8 h-8 rounded-full bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center text-[var(--muted)] cursor-pointer"
+            aria-label="Settings"
+          >
+            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </button>
+          <UserMenu onOpenSettings={() => setIsSettingsOpen(true)} />
+        </div>
+      </header>
+
+      {/* ============================================================= */}
       {/* SCROLLABLE VIEWPORT                                           */}
       {/* ============================================================= */}
       <div
@@ -196,7 +229,13 @@ export default function MobileShell({
               <span>Studio</span>
             </button>
             <span className="text-sm font-bold tracking-tight capitalize">
-              {activeView === 'mixer' ? 'Ambience' : activeView === 'vinyl' ? 'Dual Vinyl DJ' : activeView}
+              {activeView === 'mixer'
+                ? 'Ambience'
+                : activeView === 'vinyl'
+                ? 'Dual Vinyl DJ'
+                : activeView === 'radio'
+                ? 'World Radio'
+                : activeView}
             </span>
             <button
               type="button"
@@ -235,6 +274,9 @@ export default function MobileShell({
             {room && roomStatus === 'connected' ? <RoomMainView /> : <RoomLobbyView />}
           </div>
         )}
+
+        {/* 4b. WORLD RADIO */}
+        {activeView === 'radio' && <MobileWorldRadioView />}
 
         {/* 5. HOME TAB (Apple Music Listen Now) */}
         {activeTab === 'home' && !isStudioSubView && (
@@ -368,9 +410,10 @@ export default function MobileShell({
                   </div>
                 </button>
 
-                <Link
-                  href="/radio"
-                  className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)] text-left space-y-2 active:scale-[0.98] transition"
+                <button
+                  type="button"
+                  onClick={() => setActiveView('radio')}
+                  className="p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border)] text-left space-y-2 active:scale-[0.98] transition cursor-pointer"
                 >
                   <svg className="w-5 h-5 text-[var(--accent)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <circle cx="12" cy="12" r="2" />
@@ -378,9 +421,9 @@ export default function MobileShell({
                   </svg>
                   <div>
                     <p className="text-sm font-bold">World Radio</p>
-                    <p className="text-[11px] text-[var(--muted)]">3D globe &amp; live FM</p>
+                    <p className="text-[11px] text-[var(--muted)]">Global FM &amp; live stations</p>
                   </div>
-                </Link>
+                </button>
 
                 <button
                   type="button"
@@ -568,21 +611,35 @@ export default function MobileShell({
                     </p>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3 w-full pt-1">
+                  <div className="flex items-center gap-2.5 w-full pt-1">
                     <button
                       type="button"
                       onClick={() => playSavedPlaylist(activePlaylist, 0, false)}
-                      className="py-2.5 rounded-xl bg-[var(--accent)] text-[var(--accent-contrast)] text-sm font-bold cursor-pointer"
+                      className="flex-1 py-2.5 rounded-xl bg-[var(--accent)] text-[var(--accent-contrast)] text-sm font-bold cursor-pointer"
                     >
                       Play
                     </button>
                     <button
                       type="button"
                       onClick={() => playSavedPlaylist(activePlaylist, 0, true)}
-                      className="py-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-sm font-bold cursor-pointer"
+                      className="flex-1 py-2.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-sm font-bold cursor-pointer"
                     >
                       Shuffle
                     </button>
+                    {activePlaylist.id !== 'liked-songs' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          deletePlaylist(activePlaylist.id);
+                          setActiveView('playlists');
+                          showToast(`Deleted "${activePlaylist.title}"`);
+                        }}
+                        className="px-3.5 py-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400 text-xs font-bold cursor-pointer shrink-0"
+                        aria-label="Delete playlist"
+                      >
+                        Delete
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -657,31 +714,42 @@ export default function MobileShell({
                   {visiblePlaylists.map((pl) => {
                     const thumb = pl.coverUrl || pl.tracks?.[0]?.thumbnail;
                     return (
-                      <button
-                        key={pl.id}
-                        type="button"
-                        onClick={() => setActiveView(`playlist:${pl.id}`)}
-                        className="w-full flex items-center gap-3.5 py-3 text-left cursor-pointer"
-                      >
-                        <div className="w-14 h-14 rounded-xl overflow-hidden bg-[var(--surface)] border border-[var(--border)] relative shrink-0">
-                          {thumb ? (
-                            <Image src={thumb} alt={pl.title} fill className="object-cover" unoptimized />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center">
-                              <PlaylistCoverIcon icon={pl.icon} isLiked={pl.id === 'liked-songs'} size="md" />
-                            </div>
-                          )}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-bold truncate">{pl.title}</p>
-                          <p className="text-xs text-[var(--muted)] truncate">
-                            {pl.tracks?.length || 0} songs
-                          </p>
-                        </div>
-                        <svg className="w-4 h-4 text-[var(--muted)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <path d="m9 18 6-6-6-6" />
-                        </svg>
-                      </button>
+                      <div key={pl.id} className="flex items-center gap-2 py-3">
+                        <button
+                          type="button"
+                          onClick={() => setActiveView(`playlist:${pl.id}`)}
+                          className="flex items-center gap-3.5 flex-1 min-w-0 text-left cursor-pointer"
+                        >
+                          <div className="w-14 h-14 rounded-xl overflow-hidden bg-[var(--surface)] border border-[var(--border)] relative shrink-0">
+                            {thumb ? (
+                              <Image src={thumb} alt={pl.title} fill className="object-cover" unoptimized />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center">
+                                <PlaylistCoverIcon icon={pl.icon} isLiked={pl.id === 'liked-songs'} size="md" />
+                              </div>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-bold truncate">{pl.title}</p>
+                            <p className="text-xs text-[var(--muted)] truncate">
+                              {pl.tracks?.length || 0} songs
+                            </p>
+                          </div>
+                        </button>
+                        {pl.id !== 'liked-songs' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              deletePlaylist(pl.id);
+                              showToast(`Deleted "${pl.title}"`);
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] text-[11px] font-semibold text-rose-400 cursor-pointer shrink-0"
+                            aria-label={`Delete ${pl.title}`}
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -720,18 +788,19 @@ export default function MobileShell({
                 </button>
               ))}
 
-              <Link
-                href="/radio"
-                className="w-full flex items-center justify-between px-4 py-3.5 text-left active:bg-[var(--surface-2)]"
+              <button
+                type="button"
+                onClick={() => setActiveView('radio')}
+                className="w-full flex items-center justify-between px-4 py-3.5 text-left cursor-pointer active:bg-[var(--surface-2)]"
               >
                 <div>
                   <p className="text-sm font-bold">World Radio</p>
-                  <p className="text-xs text-[var(--muted)]">3D Earth globe &amp; live FM stations</p>
+                  <p className="text-xs text-[var(--muted)]">Global FM &amp; live internet stations</p>
                 </div>
                 <svg className="w-4 h-4 text-[var(--muted)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="m9 18 6-6-6-6" />
                 </svg>
-              </Link>
+              </button>
 
               <button
                 type="button"

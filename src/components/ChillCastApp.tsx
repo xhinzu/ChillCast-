@@ -17,6 +17,7 @@ import InspectModal from '@/components/lyrics/InspectModal';
 import CloseConfirmationModal from '@/components/desktop/CloseConfirmationModal';
 import ShortcutsOverlayModal from '@/components/common/ShortcutsOverlayModal';
 import FirstTimeGuideModal from '@/components/onboarding/FirstTimeGuideModal';
+import MobileDownloadGate from '@/components/mobile/MobileDownloadGate';
 import Miniplayer from '@/components/player/Miniplayer';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { initThemeApplier } from '@/lib/theme/theme-applier';
@@ -441,6 +442,9 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
 
       {/* 10. First-Time Interactive Guide */}
       {!isDesktopMiniplayer && <FirstTimeGuideModal />}
+
+      {/* 11. Mobile Browser APK Download Gate */}
+      <MobileDownloadGate />
 
       {/* 10. Floating Miniplayer Mode */}
       <Miniplayer

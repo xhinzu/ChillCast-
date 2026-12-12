@@ -150,6 +150,7 @@ interface SettingsModalProps {
 
 export default function SettingsModal({ isOpen, onClose, initialSection = 'appearance' }: SettingsModalProps) {
   const [activeSection, setActiveSection] = useState<SettingsSectionId>(initialSection);
+  const [mobilePane, setMobilePane] = useState<'nav' | 'detail'>('nav');
   const [searchQuery, setSearchQuery] = useState('');
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [importJsonText, setImportJsonText] = useState('');
@@ -314,8 +315,12 @@ export default function SettingsModal({ isOpen, onClose, initialSection = 'appea
 
         {/* ─────────────────── MAIN SPLIT BODY ─────────────────── */}
         <div className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden">
-          {/* LEFT SIDEBAR NAVIGATION */}
-          <div className="w-full md:w-64 border-b md:border-b-0 md:border-r border-[#202028] bg-[#141418] flex flex-col shrink-0">
+          {/* LEFT SIDEBAR NAVIGATION (Full screen on mobile when mobilePane === 'nav') */}
+          <div
+            className={`${
+              mobilePane === 'nav' ? 'flex' : 'hidden md:flex'
+            } w-full md:w-64 border-b md:border-b-0 md:border-r border-[#202028] bg-[#141418] flex-col flex-1 md:flex-none min-h-0 shrink-0`}
+          >
             {/* Search Bar */}
             <div className="p-3 border-b border-[#202028]">
               <div className="relative">
@@ -352,7 +357,10 @@ export default function SettingsModal({ isOpen, onClose, initialSection = 'appea
                     <button
                       key={sec.id}
                       type="button"
-                      onClick={() => setActiveSection(sec.id)}
+                      onClick={() => {
+                        setActiveSection(sec.id);
+                        setMobilePane('detail');
+                      }}
                       style={
                         isActive
                           ? {
@@ -385,18 +393,34 @@ export default function SettingsModal({ isOpen, onClose, initialSection = 'appea
             </div>
           </div>
 
-          {/* RIGHT CONTENT PANEL */}
-          <div className="flex-1 flex flex-col min-h-0 bg-[#0f0f12]">
+          {/* RIGHT CONTENT PANEL (Full screen on mobile when mobilePane === 'detail') */}
+          <div
+            className={`${
+              mobilePane === 'detail' ? 'flex' : 'hidden md:flex'
+            } flex-1 flex-col min-h-0 bg-[#0f0f12]`}
+          >
             {/* Section Header */}
-            <div className="px-6 py-4 border-b border-[#202028] bg-[#121216] flex items-center justify-between shrink-0">
-              <div>
-                <h3 className="text-base font-bold text-white flex items-center gap-2">
-                  <span className="shrink-0 text-zinc-300">
-                    <currentMeta.icon className="w-4 h-4" />
-                  </span>
-                  <span>{currentMeta.label}</span>
-                </h3>
-                <p className="text-xs text-zinc-400 mt-0.5">{currentMeta.desc}</p>
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#202028] bg-[#121216] flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setMobilePane('nav')}
+                  className="md:hidden px-2.5 py-1.5 rounded-lg bg-[#1c1c24] border border-[#2e2e3a] text-xs font-semibold text-zinc-200 flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <path d="m15 18-6-6 6-6" />
+                  </svg>
+                  <span>Menu</span>
+                </button>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2 truncate">
+                    <span className="shrink-0 text-zinc-300">
+                      <currentMeta.icon className="w-4 h-4" />
+                    </span>
+                    <span className="truncate">{currentMeta.label}</span>
+                  </h3>
+                  <p className="text-[11px] sm:text-xs text-zinc-400 mt-0.5 truncate">{currentMeta.desc}</p>
+                </div>
               </div>
 
               {currentMeta.id !== 'about' && currentMeta.id !== 'themes' && (

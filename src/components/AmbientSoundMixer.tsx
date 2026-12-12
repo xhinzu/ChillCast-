@@ -5,42 +5,58 @@ import { AmbientSoundConfig, AmbientSoundId, AmbientSoundState } from '@/types/a
 import { AmbientSoundEngine } from '@/lib/ambient-engine';
 
 const AMBIENT_SOUNDS: AmbientSoundConfig[] = [
-  {
-    id: 'rain',
-    name: 'Gentle Rain',
-    icon: '🌧️',
-    description: 'Calming rhythmic rainfall',
-    defaultVolume: 0.6,
-  },
-  {
-    id: 'wind',
-    name: 'Chill Wind',
-    icon: '🍃',
-    description: 'Soft howling mountain breeze',
-    defaultVolume: 0.45,
-  },
-  {
-    id: 'birds',
-    name: 'Forest Birds',
-    icon: '🐦',
-    description: 'Gentle woodland chirps',
-    defaultVolume: 0.4,
-  },
-  {
-    id: 'crickets',
-    name: 'Night Crickets',
-    icon: '🦗',
-    description: 'Warm twilight field ambience',
-    defaultVolume: 0.35,
-  },
-  {
-    id: 'thunder',
-    name: 'Distant Thunder',
-    icon: '⚡',
-    description: 'Subtle rolling thunderclaps',
-    defaultVolume: 0.5,
-  },
+  { id: 'rain', name: 'Gentle Rain', icon: 'rain', description: 'Calming rhythmic rainfall', defaultVolume: 0.6 },
+  { id: 'wind', name: 'Chill Wind', icon: 'wind', description: 'Soft howling mountain breeze', defaultVolume: 0.45 },
+  { id: 'waves', name: 'Ocean Waves', icon: 'waves', description: 'Slow rolling coastal tide', defaultVolume: 0.5 },
+  { id: 'fireplace', name: 'Fireplace', icon: 'fireplace', description: 'Warm crackling hearth', defaultVolume: 0.55 },
+  { id: 'thunder', name: 'Distant Thunder', icon: 'thunder', description: 'Subtle rolling thunderclaps', defaultVolume: 0.5 },
+  { id: 'birds', name: 'Forest Birds', icon: 'birds', description: 'Gentle woodland chirps', defaultVolume: 0.4 },
+  { id: 'crickets', name: 'Night Crickets', icon: 'crickets', description: 'Warm twilight field ambience', defaultVolume: 0.35 },
+  { id: 'chatter', name: 'Cafe Murmur', icon: 'chatter', description: 'Soft distant coffeehouse hum', defaultVolume: 0.4 },
+  { id: 'drums', name: 'Lo-Fi Pulse', icon: 'drums', description: 'Soft muted percussive groove', defaultVolume: 0.4 },
+  { id: 'bass', name: 'Warm Sub', icon: 'bass', description: 'Deep ambient harmonic drone', defaultVolume: 0.45 },
 ];
+
+function AmbientGlyph({ id }: { id: AmbientSoundId }) {
+  switch (id) {
+    case 'rain':
+      return (
+        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242M16 14v6M8 14v6M12 16v6" />
+        </svg>
+      );
+    case 'wind':
+      return (
+        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2M9.6 4.6A2 2 0 1 1 11 8H2M12.6 19.4A2 2 0 1 0 14 16H2" />
+        </svg>
+      );
+    case 'waves':
+      return (
+        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" />
+        </svg>
+      );
+    case 'fireplace':
+      return (
+        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M12 2c1 4 5 6 5 11a5 5 0 1 1-10 0c0-2.5 1.5-5 3-7 0 2 1 3 2 3z" />
+        </svg>
+      );
+    case 'thunder':
+      return (
+        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
+        </svg>
+      );
+    default:
+      return (
+        <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M12 3v18M8 7v10M16 7v10M4 11v2M20 11v2" />
+        </svg>
+      );
+  }
+}
 
 export default function AmbientSoundMixer() {
   const engineRef = useRef<AmbientSoundEngine | null>(null);
@@ -59,7 +75,6 @@ export default function AmbientSoundMixer() {
     return initial as Record<AmbientSoundId, AmbientSoundState>;
   });
 
-  // Initialize engine once on mount
   useEffect(() => {
     engineRef.current = new AmbientSoundEngine();
     return () => {
@@ -68,7 +83,6 @@ export default function AmbientSoundMixer() {
     };
   }, []);
 
-  // Update master volume
   const handleMasterVolumeChange = (newVol: number) => {
     setMasterVolume(newVol);
     if (!isMasterMuted && engineRef.current) {
@@ -76,7 +90,6 @@ export default function AmbientSoundMixer() {
     }
   };
 
-  // Toggle master mute
   const toggleMasterMute = () => {
     const nextMuted = !isMasterMuted;
     setIsMasterMuted(nextMuted);
@@ -85,7 +98,6 @@ export default function AmbientSoundMixer() {
     }
   };
 
-  // Toggle individual sound playback
   const toggleSound = (id: AmbientSoundId) => {
     const current = soundStates[id];
     const willPlay = !current.isPlaying;
@@ -98,15 +110,13 @@ export default function AmbientSoundMixer() {
     if (engineRef.current) {
       if (willPlay) {
         engineRef.current.startSound(id);
-        const effVol = current.isMuted ? 0 : current.volume;
-        engineRef.current.setChannelVolume(id, effVol);
+        engineRef.current.setChannelVolume(id, current.isMuted ? 0 : current.volume);
       } else {
         engineRef.current.stopSound(id);
       }
     }
   };
 
-  // Individual volume slider
   const handleChannelVolumeChange = (id: AmbientSoundId, newVol: number) => {
     setSoundStates((prev) => ({
       ...prev,
@@ -118,7 +128,6 @@ export default function AmbientSoundMixer() {
     }
   };
 
-  // Toggle individual mute
   const toggleChannelMute = (id: AmbientSoundId, e: React.MouseEvent) => {
     e.stopPropagation();
     const current = soundStates[id];
@@ -134,43 +143,22 @@ export default function AmbientSoundMixer() {
     }
   };
 
-  // Quick Presets
-  const applyPreset = (preset: 'rainyNight' | 'forestCamp' | 'muteAll') => {
-    if (preset === 'muteAll') {
-      AMBIENT_SOUNDS.forEach((s) => {
-        if (soundStates[s.id].isPlaying) {
-          toggleSound(s.id);
-        }
-      });
-      return;
-    }
-
+  const applyPreset = (preset: 'rainyNight' | 'forestCamp' | 'cafeStudy' | 'muteAll') => {
     const config: Partial<Record<AmbientSoundId, { play: boolean; vol: number }>> =
       preset === 'rainyNight'
-        ? {
-            rain: { play: true, vol: 0.7 },
-            thunder: { play: true, vol: 0.5 },
-            wind: { play: true, vol: 0.35 },
-            birds: { play: false, vol: 0 },
-            crickets: { play: false, vol: 0 },
-          }
-        : {
-            birds: { play: true, vol: 0.65 },
-            wind: { play: true, vol: 0.4 },
-            crickets: { play: true, vol: 0.3 },
-            rain: { play: false, vol: 0 },
-            thunder: { play: false, vol: 0 },
-          };
+        ? { rain: { play: true, vol: 0.7 }, thunder: { play: true, vol: 0.45 }, wind: { play: true, vol: 0.3 } }
+        : preset === 'forestCamp'
+        ? { birds: { play: true, vol: 0.55 }, crickets: { play: true, vol: 0.4 }, wind: { play: true, vol: 0.3 }, fireplace: { play: true, vol: 0.5 } }
+        : preset === 'cafeStudy'
+        ? { chatter: { play: true, vol: 0.45 }, rain: { play: true, vol: 0.4 }, fireplace: { play: true, vol: 0.35 } }
+        : {};
 
     AMBIENT_SOUNDS.forEach((s) => {
-      const target = config[s.id];
-      if (!target) return;
-
+      const target = config[s.id] || { play: false, vol: s.defaultVolume };
       setSoundStates((prev) => ({
         ...prev,
         [s.id]: {
-          ...prev[s.id],
-          volume: target.vol > 0 ? target.vol : prev[s.id].volume,
+          volume: target.vol,
           isPlaying: target.play,
           isMuted: false,
         },
@@ -190,82 +178,87 @@ export default function AmbientSoundMixer() {
   const activeCount = AMBIENT_SOUNDS.filter((s) => soundStates[s.id]?.isPlaying).length;
 
   return (
-    <div className="w-full backdrop-blur-md bg-[#0c101b]/80 border border-white/[0.08] rounded-3xl p-6 sm:p-7 shadow-2xl shadow-black/50 flex flex-col gap-6 transform-gpu contain-paint">
+    <div className="w-full bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-3xl p-5 sm:p-6 shadow-xl flex flex-col gap-5">
       {/* Header & Master Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.07] pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--border)] pb-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-xl">
-            🎛️
+          <div className="w-10 h-10 rounded-2xl bg-[var(--surface-2)] border border-[var(--border)] flex items-center justify-center text-[var(--accent)]">
+            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M12 3v18M8 7v10M16 7v10M4 11v2M20 11v2" />
+            </svg>
           </div>
           <div>
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              Ambient Soundscape Mixer
+            <h2 className="text-base sm:text-lg font-bold flex items-center gap-2">
+              <span>Ambient Soundscape</span>
               {activeCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[var(--accent)] text-[var(--accent-contrast)]">
                   {activeCount} active
                 </span>
               )}
             </h2>
-            <p className="text-xs text-slate-400">Layer procedural atmospheric textures with your music</p>
+            <p className="text-xs text-[var(--muted)]">Layer atmospheric textures with your music</p>
           </div>
         </div>
 
         {/* Master Ambient Slider & Mute */}
-        <div className="flex items-center gap-3 bg-black/20 px-3.5 py-2 rounded-2xl border border-white/[0.05]">
+        <div className="flex items-center gap-3 bg-[var(--surface-2)] px-3.5 py-2 rounded-2xl border border-[var(--border)]">
           <button
             type="button"
             onClick={toggleMasterMute}
-            className="text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+            className="text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)] transition-colors cursor-pointer"
             title={isMasterMuted ? 'Unmute Ambient' : 'Mute Ambient'}
           >
-            {isMasterMuted || masterVolume === 0 ? '🔇' : '🔊'}
+            {isMasterMuted || masterVolume === 0 ? 'Muted' : 'Master'}
           </button>
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Master</span>
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.01"
-              value={isMasterMuted ? 0 : masterVolume}
-              onChange={(e) => handleMasterVolumeChange(parseFloat(e.target.value))}
-              className="w-24 sm:w-28 h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-indigo-400"
-            />
-            <span className="text-[11px] font-mono text-slate-400 w-8 text-right">
-              {Math.round((isMasterMuted ? 0 : masterVolume) * 100)}%
-            </span>
-          </div>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            value={isMasterMuted ? 0 : masterVolume}
+            onChange={(e) => handleMasterVolumeChange(parseFloat(e.target.value))}
+            className="w-24 sm:w-28 h-1.5 rounded-lg cursor-pointer accent-[var(--accent)]"
+          />
+          <span className="text-[11px] font-mono text-[var(--muted)] w-8 text-right">
+            {Math.round((isMasterMuted ? 0 : masterVolume) * 100)}%
+          </span>
         </div>
       </div>
 
       {/* Preset Buttons */}
       <div className="flex items-center gap-2 flex-wrap text-xs">
-        <span className="text-slate-400 text-xs mr-1 font-medium">Quick Presets:</span>
         <button
           type="button"
           onClick={() => applyPreset('rainyNight')}
-          className="px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-indigo-500/20 border border-white/[0.08] hover:border-indigo-500/30 text-slate-200 transition-all flex items-center gap-1.5 cursor-pointer"
+          className="px-3 py-1.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] hover:border-[var(--accent)] transition-all cursor-pointer font-medium"
         >
-          <span>🌧️</span> Rainy Night
+          Rainy Night
         </button>
         <button
           type="button"
           onClick={() => applyPreset('forestCamp')}
-          className="px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-emerald-500/20 border border-white/[0.08] hover:border-emerald-500/30 text-slate-200 transition-all flex items-center gap-1.5 cursor-pointer"
+          className="px-3 py-1.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] hover:border-[var(--accent)] transition-all cursor-pointer font-medium"
         >
-          <span>🏕️</span> Forest Canopy
+          Forest Canopy
+        </button>
+        <button
+          type="button"
+          onClick={() => applyPreset('cafeStudy')}
+          className="px-3 py-1.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] hover:border-[var(--accent)] transition-all cursor-pointer font-medium"
+        >
+          Cafe Study
         </button>
         <button
           type="button"
           onClick={() => applyPreset('muteAll')}
-          className="px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-rose-500/20 border border-white/[0.08] hover:border-rose-500/30 text-slate-300 transition-all flex items-center gap-1.5 cursor-pointer ml-auto"
+          className="px-3 py-1.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)] transition-all cursor-pointer ml-auto font-medium"
         >
-          <span>⏹️</span> Stop All
+          Stop All
         </button>
       </div>
 
-      {/* 5 Ambient Channels Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+      {/* All 10 Ambient Channels Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {AMBIENT_SOUNDS.map((sound) => {
           const state = soundStates[sound.id];
           const isPlaying = state?.isPlaying ?? false;
@@ -276,54 +269,62 @@ export default function AmbientSoundMixer() {
             <div
               key={sound.id}
               onClick={() => toggleSound(sound.id)}
-              className={`group relative rounded-2xl p-4 transition-colors duration-150 border cursor-pointer select-none flex flex-col justify-between min-h-[170px] ${
+              style={
                 isPlaying
-                  ? 'bg-indigo-500/10 border-indigo-500/40 shadow-lg shadow-indigo-500/10'
-                  : 'bg-white/[0.02] border-white/[0.06] hover:bg-white/[0.05] hover:border-white/[0.12]'
+                  ? {
+                      borderColor: 'var(--accent)',
+                      backgroundColor: 'color-mix(in srgb, var(--accent) 12%, var(--surface-2))',
+                    }
+                  : undefined
+              }
+              className={`group relative rounded-2xl p-3.5 transition-colors duration-150 border cursor-pointer select-none flex flex-col justify-between min-h-[148px] ${
+                isPlaying
+                  ? 'shadow-md'
+                  : 'bg-[var(--surface-2)] border-[var(--border)] hover:border-[var(--muted)]'
               }`}
             >
-              {/* Top row: Icon & Status Indicator */}
+              {/* Top row: Icon & Status */}
               <div className="flex items-start justify-between">
                 <div
-                  className={`w-11 h-11 rounded-xl flex items-center justify-center text-2xl transition-transform duration-300 ${
-                    isPlaying ? 'scale-110 bg-indigo-500/20 shadow-inner' : 'bg-white/[0.04] group-hover:scale-105'
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${
+                    isPlaying
+                      ? 'bg-[var(--accent)] text-[var(--accent-contrast)]'
+                      : 'bg-[var(--surface)] text-[var(--muted)] border border-[var(--border)]'
                   }`}
                 >
-                  {sound.icon}
+                  <AmbientGlyph id={sound.id} />
                 </div>
 
                 <div className="flex items-center gap-1.5">
                   {isPlaying && (
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" title="Active" />
+                    <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" title="Active" />
                   )}
                   <button
                     type="button"
                     onClick={(e) => toggleChannelMute(sound.id, e)}
-                    className={`p-1.5 rounded-lg text-xs transition-colors ${
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold transition-colors ${
                       isMuted
-                        ? 'text-rose-400 bg-rose-500/15'
+                        ? 'bg-rose-500/20 text-rose-400'
                         : isPlaying
-                        ? 'text-slate-300 hover:text-white bg-white/5'
-                        : 'opacity-0 group-hover:opacity-100 text-slate-400'
+                        ? 'bg-[var(--surface)] text-[var(--muted)]'
+                        : 'opacity-0 group-hover:opacity-100 text-[var(--muted)]'
                     }`}
                     title={isMuted ? 'Unmute' : 'Mute channel'}
                   >
-                    {isMuted ? '🔇' : '🔉'}
+                    {isMuted ? 'Muted' : 'Mute'}
                   </button>
                 </div>
               </div>
 
               {/* Title & Description */}
               <div className="my-2">
-                <div className="font-semibold text-sm text-slate-100 group-hover:text-white flex items-center justify-between">
-                  <span>{sound.name}</span>
-                </div>
-                <div className="text-[11px] text-slate-400 line-clamp-1">{sound.description}</div>
+                <div className="font-semibold text-sm truncate">{sound.name}</div>
+                <div className="text-[11px] text-[var(--muted)] line-clamp-1">{sound.description}</div>
               </div>
 
               {/* Volume Slider */}
               <div
-                className="mt-auto pt-2 border-t border-white/[0.06] flex items-center gap-2"
+                className="mt-auto pt-2 border-t border-[var(--border)] flex items-center gap-2"
                 onClick={(e) => e.stopPropagation()}
               >
                 <input
@@ -334,13 +335,11 @@ export default function AmbientSoundMixer() {
                   value={isMuted ? 0 : volume}
                   disabled={!isPlaying}
                   onChange={(e) => handleChannelVolumeChange(sound.id, parseFloat(e.target.value))}
-                  className={`w-full h-1 rounded-lg appearance-none cursor-pointer transition-opacity ${
-                    isPlaying
-                      ? 'bg-indigo-950 accent-indigo-400 opacity-100'
-                      : 'bg-white/5 opacity-40 cursor-not-allowed'
+                  className={`w-full h-1 rounded-lg cursor-pointer accent-[var(--accent)] ${
+                    isPlaying ? 'opacity-100' : 'opacity-40 cursor-not-allowed'
                   }`}
                 />
-                <span className="text-[10px] font-mono text-slate-400 w-7 text-right">
+                <span className="text-[10px] font-mono text-[var(--muted)] w-7 text-right">
                   {isPlaying ? (isMuted ? '0%' : `${Math.round(volume * 100)}%`) : 'Off'}
                 </span>
               </div>

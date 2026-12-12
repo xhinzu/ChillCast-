@@ -61,3 +61,4 @@ android/.gradle/
 android/build/
 android/app/build/
 *.apk
+!public/downloads/MyuJiku-mobile.apk
