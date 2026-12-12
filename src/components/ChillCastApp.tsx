@@ -16,6 +16,7 @@ import DiscordPresenceBridge from '@/components/discord/DiscordPresenceBridge';
 import InspectModal from '@/components/lyrics/InspectModal';
 import CloseConfirmationModal from '@/components/desktop/CloseConfirmationModal';
 import ShortcutsOverlayModal from '@/components/common/ShortcutsOverlayModal';
+import FirstTimeGuideModal from '@/components/onboarding/FirstTimeGuideModal';
 import Miniplayer from '@/components/player/Miniplayer';
 import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
 import { initThemeApplier } from '@/lib/theme/theme-applier';
@@ -437,6 +438,9 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
           window.dispatchEvent(new CustomEvent('myujiku_open_settings'));
         }}
       />
+
+      {/* 10. First-Time Interactive Guide */}
+      {!isDesktopMiniplayer && <FirstTimeGuideModal />}
 
       {/* 10. Floating Miniplayer Mode */}
       <Miniplayer
