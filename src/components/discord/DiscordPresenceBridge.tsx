@@ -44,6 +44,9 @@ export default function DiscordPresenceBridge() {
   const lastWallClockRef = useRef<number>(0);
   const lastRoomCodeRef = useRef<string>('');
   const lastIpcTimeRef = useRef<number>(0);
+  const lastSentStartTsRef = useRef<number | undefined>(undefined);
+  const prevTickPosRef = useRef<number>(0);
+  const prevTickWallRef = useRef<number>(0);
 
   // First-run toast state
   const [showToast, setShowToast] = useState<boolean>(false);
@@ -197,22 +200,21 @@ export default function DiscordPresenceBridge() {
     const playStateChanged = isPlaying !== lastIsPlayingRef.current;
     const roomCodeChanged = activeRoomCode !== lastRoomCodeRef.current;
 
-    // Detect seeks: if playing, check if currentTime diverged from expected wall-clock progression by > 2.5s
+    // Detect genuine user seeks by comparing against the immediately preceding tick (avoids buffer-drift loops)
     let seekOccurred = false;
-    if (!trackChanged && !playStateChanged) {
+    if (!trackChanged && !playStateChanged && prevTickWallRef.current > 0) {
       if (isPlaying) {
-        const elapsedSec = (now - lastWallClockRef.current) / 1000;
-        const expectedPos = lastPositionRef.current + elapsedSec;
-        if (Math.abs(currentTime - expectedPos) > 2.5) {
+        const elapsedSinceLastTick = Math.max(0, (now - prevTickWallRef.current) / 1000);
+        const expectedPos = prevTickPosRef.current + elapsedSinceLastTick;
+        if (Math.abs(currentTime - expectedPos) > 4.5) {
           seekOccurred = true;
         }
-      } else {
-        // When paused, any change in currentTime > 0.5s is a seek
-        if (Math.abs(currentTime - lastPositionRef.current) > 0.5) {
-          seekOccurred = true;
-        }
+      } else if (Math.abs(currentTime - prevTickPosRef.current) > 1.5) {
+        seekOccurred = true;
       }
     }
+    prevTickPosRef.current = currentTime;
+    prevTickWallRef.current = now;
 
     // Only update DOM attributes & IPC when track, play state, room, or seek changes (NOT per-frame)
     if (trackChanged || playStateChanged || roomCodeChanged || seekOccurred || (el && !el.hasAttribute('data-title'))) {
@@ -255,14 +257,19 @@ export default function DiscordPresenceBridge() {
         el.setAttribute('data-updated-at', now.toString());
       }
 
-      // Native Tauri Desktop Presence IPC (rate-limited to ~15s except on track change, play state change, or seek)
+      // Native Tauri Desktop Presence IPC (only send on track change, play state change, room change, or real seek)
       if (isTauri()) {
-        const timeSinceLastIpc = now - lastIpcTimeRef.current;
-        if (trackChanged || playStateChanged || seekOccurred || timeSinceLastIpc >= 14000) {
+        const trackDur = duration || currentTrack.duration || 0;
+        const startTs = isPlaying ? Math.floor(now / 1000 - currentTime) : undefined;
+        const endTs = isPlaying && trackDur > 0 && startTs !== undefined ? startTs + Math.floor(trackDur) : undefined;
+        const startTsShifted =
+          startTs !== undefined &&
+          lastSentStartTsRef.current !== undefined &&
+          Math.abs(startTs - lastSentStartTsRef.current) >= 3;
+
+        if (trackChanged || playStateChanged || roomCodeChanged || (seekOccurred && startTsShifted)) {
           lastIpcTimeRef.current = now;
-          const trackDur = duration || currentTrack.duration || 0;
-          const startTs = isPlaying ? Math.floor(now / 1000) - Math.floor(currentTime) : undefined;
-          const endTs = isPlaying && trackDur > 0 ? (startTs || Math.floor(now / 1000)) + Math.floor(trackDur) : undefined;
+          lastSentStartTsRef.current = startTs;
           const roomUrl = activeRoomCode ? `https://myujiku.vercel.app/together/${activeRoomCode}` : undefined;
 
           const radioAlbum = isRadioActive && activeStation
