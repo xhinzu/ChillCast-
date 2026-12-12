@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePlayback } from '@/context/PlaybackContext';
 import { useAmbient } from '@/context/AmbientContext';
 import { useRoom } from '@/context/RoomContext';
+import { useSettings } from '@/lib/settings/useSettings';
 import AddSourceModal, { SavedPlaylistItem } from './AddSourceModal';
 import { DEFAULT_STARTER_PLAYLISTS } from '@/lib/music-data';
 import {
@@ -34,6 +35,8 @@ export default function SpotifySidebar({
   const { loadPlaylist, switchAdapter, loadCustomLocalFile } = usePlayback();
   const { activeCount } = useAmbient();
   const { room } = useRoom();
+  const { settings: appSettings } = useSettings();
+  const showBetaDualVinyl = Boolean(appSettings.beta?.betaModeEnabled);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [savedPlaylists, setSavedPlaylists] = useState<SavedPlaylistItem[]>([]);
@@ -160,23 +163,25 @@ export default function SpotifySidebar({
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setActiveView('vinyl');
-              setSearchQuery?.('');
-            }}
-            className={`flex items-center gap-4 px-3 py-2.5 rounded-lg font-bold text-sm transition-all cursor-pointer ${
-              activeView === 'vinyl'
-                ? 'text-white bg-[#222222] border border-[#333333]'
-                : 'text-[#888888] hover:text-white hover:bg-[#1a1a1a]'
-            }`}
-          >
-            <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
-              <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z" />
-            </svg>
-            <span>Dual Vinyl</span>
-          </button>
+          {showBetaDualVinyl && (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveView('vinyl');
+                setSearchQuery?.('');
+              }}
+              className={`flex items-center gap-4 px-3 py-2.5 rounded-lg font-bold text-sm transition-all cursor-pointer ${
+                activeView === 'vinyl'
+                  ? 'text-white bg-[#222222] border border-[#333333]'
+                  : 'text-[#888888] hover:text-white hover:bg-[#1a1a1a]'
+              }`}
+            >
+              <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24">
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 14.5c-2.49 0-4.5-2.01-4.5-4.5S9.51 7.5 12 7.5s4.5 2.01 4.5 4.5-2.01 4.5-4.5 4.5zm0-5.5c-.55 0-1 .45-1 1s.45 1 1 1 1-.45 1-1-.45-1-1-1z" />
+              </svg>
+              <span>Dual Vinyl</span>
+            </button>
+          )}
 
           <button
             type="button"
