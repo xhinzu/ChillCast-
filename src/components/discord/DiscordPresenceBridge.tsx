@@ -5,6 +5,7 @@ import { usePlayback } from '@/context/PlaybackContext';
 import { useRoom } from '@/context/RoomContext';
 import { useRadio } from '@/context/RadioContext';
 import { useAuth } from '@/context/AuthContext';
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { getSettings } from '@/lib/settings/settings-store';
 import {
   DISCORD_SETTINGS_CHANGED_EVENT,
@@ -23,6 +24,7 @@ import {
   listenDiscordActivityJoin,
   setDesktopDiscordClientId,
   type DiscordConnectionStatus,
+  type PresencePayload,
 } from '@/lib/desktop';
 import { updateWebhookNowPlaying, handleWebhookPlaybackStopped } from '@/lib/discord/webhook';
 
@@ -42,6 +44,8 @@ export default function DiscordPresenceBridge() {
   const { user } = useAuth();
   const elementRef = useRef<HTMLDivElement | null>(null);
   const autoRoomAttemptedRef = useRef<boolean>(false);
+  const relayChannelRef = useRef<ReturnType<NonNullable<ReturnType<typeof getSupabaseBrowserClient>>['channel']> | null>(null);
+  const localPlayingRef = useRef<boolean>(false);
 
   // Keep track of values to detect real state changes vs normal 1-second ticks
   const lastTrackIdRef = useRef<string | null>(null);
@@ -104,6 +108,49 @@ export default function DiscordPresenceBridge() {
     };
   }, [joinRoom]);
 
+  // Mobile <-> Desktop Discord Presence Relay via Supabase Realtime
+  useEffect(() => {
+    localPlayingRef.current = Boolean(currentTrack && isPlaying);
+  }, [currentTrack, isPlaying]);
+
+  useEffect(() => {
+    if (!user?.id) {
+      relayChannelRef.current = null;
+      return;
+    }
+
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      relayChannelRef.current = null;
+      return;
+    }
+    const channel = supabase.channel(`discord-relay:${user.id}`, {
+      config: { broadcast: { self: false } },
+    });
+
+    channel.on('broadcast', { event: 'presence_sync' }, ({ payload }) => {
+      if (!isTauri()) return;
+      // Only relay mobile/web presence to Discord if Desktop is not actively playing locally
+      if (localPlayingRef.current) return;
+      const incoming = payload as { presence: PresencePayload | null } | undefined;
+      if (incoming?.presence) {
+        setDesktopPresence(incoming.presence);
+      } else {
+        clearDesktopPresence();
+      }
+    });
+
+    channel.subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        relayChannelRef.current = channel;
+      }
+    });
+
+    return () => {
+      relayChannelRef.current = null;
+      void channel.unsubscribe();
+    };
+  }, [user?.id]);
   const handleDismissToast = () => {
     try {
       localStorage.setItem(FIRST_RUN_TOAST_KEY, 'true');
@@ -157,6 +204,12 @@ export default function DiscordPresenceBridge() {
       }
       if (isTauri()) {
         clearDesktopPresence();
+      } else if (relayChannelRef.current) {
+        void relayChannelRef.current.send({
+          type: 'broadcast',
+          event: 'presence_sync',
+          payload: { presence: null },
+        });
       }
       handleWebhookPlaybackStopped();
 
@@ -292,8 +345,8 @@ export default function DiscordPresenceBridge() {
         el.setAttribute('data-updated-at', now.toString());
       }
 
-      // Native Tauri Desktop Presence IPC (only send on track change, play state change, room change, or real seek)
-      if (isTauri()) {
+      // Native Tauri Desktop Presence IPC or Mobile->Desktop Relay
+      if (isTauri() || relayChannelRef.current) {
         const trackDur = duration || currentTrack.duration || 0;
         const startTs = isPlaying ? Math.floor(now / 1000 - currentTime) : undefined;
         const endTs = isPlaying && trackDur > 0 && startTs !== undefined ? startTs + Math.floor(trackDur) : undefined;
@@ -312,7 +365,7 @@ export default function DiscordPresenceBridge() {
             : currentTrack.album;
 
           const chatInviteMode = getSettings().discord.chatInviteMode ?? false;
-          setDesktopPresence({
+          const payloadObj: PresencePayload = {
             title: currentTrack.title || 'Untitled Track',
             artist: currentTrack.artist || 'Unknown Artist',
             album: radioAlbum,
@@ -325,7 +378,17 @@ export default function DiscordPresenceBridge() {
             partyId: activeRoomCode ? `myujiku-${activeRoomCode}` : undefined,
             joinSecret: activeRoomCode || undefined,
             chatInviteEnabled: chatInviteMode,
-          });
+          };
+
+          if (isTauri()) {
+            setDesktopPresence(payloadObj);
+          } else if (relayChannelRef.current) {
+            void relayChannelRef.current.send({
+              type: 'broadcast',
+              event: 'presence_sync',
+              payload: { presence: payloadObj },
+            });
+          }
         }
       }
 

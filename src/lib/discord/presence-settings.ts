@@ -18,13 +18,20 @@ export const DISCORD_PRESENCE_LISTEN_TOGETHER_KEY = 'myujiku_discord_presence_li
 export const DISCORD_CUSTOM_CLIENT_ID_KEY = 'myujiku_discord_custom_client_id';
 export const DISCORD_SETTINGS_CHANGED_EVENT = 'myujiku_discord_settings_changed';
 
+function isMobileApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
+  );
+}
+
 export function getDiscordPresenceEnabled(): boolean {
   if (typeof window === 'undefined') return false;
   try {
     const val = localStorage.getItem(DISCORD_PRESENCE_STORAGE_KEY);
     if (val === null) {
-      // Default ON in desktop app (Spotify-like experience), OFF in browser
-      return isTauri();
+      // Default ON in desktop app and mobile APK, OFF in browser
+      return isTauri() || isMobileApp();
     }
     return val === 'true';
   } catch {
@@ -96,7 +103,7 @@ export function getDiscordPresenceListenTogether(): boolean {
   try {
     const val = localStorage.getItem(DISCORD_PRESENCE_LISTEN_TOGETHER_KEY);
     if (val === null) {
-      return isTauri();
+      return isTauri() || isMobileApp();
     }
     return val === 'true';
   } catch {
