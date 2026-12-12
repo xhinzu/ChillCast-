@@ -17,6 +17,9 @@ export interface PresencePayload {
   paused: boolean;
   roomUrl?: string;
   hideDetails?: boolean;
+  partyId?: string;
+  joinSecret?: string;
+  chatInviteEnabled?: boolean;
 }
 
 export interface DiscordDebugInfo {
@@ -99,6 +102,22 @@ export async function listenDiscordStatus(
     return unlisten;
   } catch (err) {
     console.debug('[Desktop] listenDiscordStatus error:', err);
+    return () => {};
+  }
+}
+
+export async function listenDiscordActivityJoin(
+  callback: (roomCode: string) => void
+): Promise<() => void> {
+  if (!isTauri()) {
+    return () => {};
+  }
+  try {
+    return await listen<string>('discord-activity-join', (event) => {
+      if (event.payload) callback(event.payload);
+    });
+  } catch (err) {
+    console.debug('[Desktop] listenDiscordActivityJoin error:', err);
     return () => {};
   }
 }

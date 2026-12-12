@@ -20,6 +20,7 @@ import {
   clearDesktopPresence,
   getDiscordStatus,
   listenDiscordStatus,
+  listenDiscordActivityJoin,
   setDesktopDiscordClientId,
   type DiscordConnectionStatus,
 } from '@/lib/desktop';
@@ -36,7 +37,7 @@ const FIRST_RUN_TOAST_KEY = 'myujiku_discord_toast_dismissed';
  */
 export default function DiscordPresenceBridge() {
   const { currentTrack, isPlaying, currentTime, duration } = usePlayback();
-  const { room, roomStatus, createRoom } = useRoom();
+  const { room, roomStatus, createRoom, joinRoom } = useRoom();
   const { isRadioActive, activeStation, icyMeta, streamStatus } = useRadio();
   const { user } = useAuth();
   const elementRef = useRef<HTMLDivElement | null>(null);
@@ -82,16 +83,26 @@ export default function DiscordPresenceBridge() {
     // Initial status check
     getDiscordStatus().then(checkStatus);
 
-    // Subscribe to live status changes
+    // Subscribe to live status changes & ACTIVITY_JOIN invites from Discord chat
     let unlisten: (() => void) | undefined;
     listenDiscordStatus(checkStatus).then((fn) => {
       unlisten = fn;
     });
 
+    let unlistenJoin: (() => void) | undefined;
+    listenDiscordActivityJoin((roomCode) => {
+      if (roomCode) {
+        void joinRoom(roomCode.trim().toUpperCase());
+      }
+    }).then((fn) => {
+      unlistenJoin = fn;
+    });
+
     return () => {
       if (unlisten) unlisten();
+      if (unlistenJoin) unlistenJoin();
     };
-  }, []);
+  }, [joinRoom]);
 
   const handleDismissToast = () => {
     try {
@@ -300,6 +311,7 @@ export default function DiscordPresenceBridge() {
             ? `${activeStation.name} (${activeStation.band === 'FM' ? `${activeStation.frequency.toFixed(1)} MHz` : `${activeStation.frequency} kHz`})`
             : currentTrack.album;
 
+          const chatInviteMode = getSettings().discord.chatInviteMode ?? false;
           setDesktopPresence({
             title: currentTrack.title || 'Untitled Track',
             artist: currentTrack.artist || 'Unknown Artist',
@@ -310,6 +322,9 @@ export default function DiscordPresenceBridge() {
             paused: !isPlaying,
             roomUrl,
             hideDetails,
+            partyId: activeRoomCode ? `myujiku-${activeRoomCode}` : undefined,
+            joinSecret: activeRoomCode || undefined,
+            chatInviteEnabled: chatInviteMode,
           });
         }
       }

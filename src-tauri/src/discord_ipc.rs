@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -45,6 +46,12 @@ pub struct PresencePayload {
     pub room_url: Option<String>,
     #[serde(rename = "hideDetails")]
     pub hide_details: Option<bool>,
+    #[serde(rename = "partyId")]
+    pub party_id: Option<String>,
+    #[serde(rename = "joinSecret")]
+    pub join_secret: Option<String>,
+    #[serde(rename = "chatInviteEnabled")]
+    pub chat_invite_enabled: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -166,6 +173,16 @@ impl DiscordIpc {
                         None
                     };
 
+                    // Subscribe to ACTIVITY_JOIN so clicking a Discord chat invite joins the room
+                    let sub_frame = json!({
+                        "cmd": "SUBSCRIBE",
+                        "evt": "ACTIVITY_JOIN",
+                        "nonce": next_nonce()
+                    })
+                    .to_string();
+                    let _ = Self::write_frame(&mut file, 1, sub_frame.as_bytes());
+                    let _ = Self::read_frame(&mut file);
+
                     return Ok(Self {
                         file,
                         user_id,
@@ -279,21 +296,40 @@ impl DiscordIpc {
             });
             act["assets"] = assets;
 
-            // Buttons: maximum 2 allowed by Discord
-            let mut buttons = vec![json!({
-                "label": "Listen on MyuJiku",
-                "url": PRODUCTION_URL
-            })];
+            // Either send Chat Invite (+ button: party + secrets.join) OR Profile URL buttons
+            // Discord forbids sending both buttons and secrets in the same SET_ACTIVITY frame.
+            let use_chat_invite = payload.chat_invite_enabled.unwrap_or(false)
+                && !hide
+                && payload.party_id.is_some()
+                && payload.join_secret.is_some();
 
-            if let Some(ref room_link) = payload.room_url {
-                if !hide && room_link.starts_with("https://") && room_link.len() <= 512 {
-                    buttons.push(json!({
-                        "label": "Listen Together",
-                        "url": room_link
-                    }));
+            if use_chat_invite {
+                if let (Some(ref pid), Some(ref secret)) = (&payload.party_id, &payload.join_secret) {
+                    act["party"] = json!({
+                        "id": pid,
+                        "size": [1, 10]
+                    });
+                    act["secrets"] = json!({
+                        "join": secret
+                    });
                 }
+            } else {
+                // Buttons: maximum 2 allowed by Discord
+                let mut buttons = vec![json!({
+                    "label": "Listen on MyuJiku",
+                    "url": PRODUCTION_URL
+                })];
+
+                if let Some(ref room_link) = payload.room_url {
+                    if !hide && room_link.starts_with("https://") && room_link.len() <= 512 {
+                        buttons.push(json!({
+                            "label": "Listen Together",
+                            "url": room_link
+                        }));
+                    }
+                }
+                act["buttons"] = json!(buttons);
             }
-            act["buttons"] = json!(buttons);
 
             let frame = json!({
                 "cmd": "SET_ACTIVITY",
@@ -350,6 +386,50 @@ impl DiscordIpc {
         // Read clear response
         let _ = Self::read_frame(&mut self.file);
         Ok(())
+    }
+
+    /// Non-blocking check for incoming ACTIVITY_JOIN events from Discord (+ button chat invites)
+    pub fn poll_activity_join(&mut self) -> Option<String> {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn PeekNamedPipe(
+                hNamedPipe: *mut std::ffi::c_void,
+                lpBuffer: *mut std::ffi::c_void,
+                nBufferSize: u32,
+                lpBytesRead: *mut u32,
+                lpTotalBytesAvail: *mut u32,
+                lpBytesLeftThisMessage: *mut u32,
+            ) -> i32;
+        }
+
+        let handle = self.file.as_raw_handle();
+        let mut avail: u32 = 0;
+        let ok = unsafe {
+            PeekNamedPipe(
+                handle,
+                std::ptr::null_mut(),
+                0,
+                std::ptr::null_mut(),
+                &mut avail,
+                std::ptr::null_mut(),
+            )
+        };
+        if ok == 0 || avail < 8 {
+            return None;
+        }
+
+        if let Ok((opcode, val)) = Self::read_frame(&mut self.file) {
+            if opcode == 1 && val.get("evt").and_then(|e| e.as_str()) == Some("ACTIVITY_JOIN") {
+                if let Some(secret) = val
+                    .get("data")
+                    .and_then(|d| d.get("secret"))
+                    .and_then(|s| s.as_str())
+                {
+                    return Some(secret.to_string());
+                }
+            }
+        }
+        None
     }
 }
 
@@ -465,7 +545,7 @@ impl DiscordManager {
     }
 
     /// Background tick run periodically
-    pub fn tick(&mut self) -> Option<DiscordConnectionStatus> {
+    pub fn tick(&mut self) -> (Option<DiscordConnectionStatus>, Option<String>) {
         if self.ipc.is_none() {
             // Attempt auto-connect
             match DiscordIpc::connect(&self.client_id) {
@@ -480,12 +560,12 @@ impl DiscordManager {
                     self.backoff_secs = 10;
                     // Immediately push any pending presence
                     self.sync_presence();
-                    return Some(new_status);
+                    return (Some(new_status), None);
                 }
                 Err(err) => {
                     if self.status != DiscordConnectionStatus::NotRunning {
                         self.status = DiscordConnectionStatus::NotRunning;
-                        return Some(DiscordConnectionStatus::NotRunning);
+                        return (Some(DiscordConnectionStatus::NotRunning), None);
                     }
                     log::trace!("[Discord IPC] connect attempt failed: {}", err);
                     // Increase backoff up to 30s
@@ -493,7 +573,7 @@ impl DiscordManager {
                 }
             }
         } else {
-            // Connected: check 5-minute pause timeout
+            // Connected: check 5-minute pause timeout & poll ACTIVITY_JOIN
             if let Some(paused_time) = self.paused_at {
                 if paused_time.elapsed() > Duration::from_secs(300) {
                     if let Some(ref mut ipc) = self.ipc {
@@ -501,9 +581,14 @@ impl DiscordManager {
                     }
                 }
             }
+            if let Some(ref mut ipc) = self.ipc {
+                if let Some(secret) = ipc.poll_activity_join() {
+                    return (None, Some(secret));
+                }
+            }
         }
 
-        None
+        (None, None)
     }
 
     pub fn send_test_presence(&mut self) -> Result<(), String> {
@@ -526,6 +611,9 @@ impl DiscordManager {
             paused: false,
             room_url: None,
             hide_details: Some(false),
+            party_id: None,
+            join_secret: None,
+            chat_invite_enabled: Some(false),
         };
 
         match ipc.set_activity(&test_payload) {
@@ -548,15 +636,18 @@ pub type SharedDiscordManager = Arc<Mutex<DiscordManager>>;
 
 pub fn start_background_discord_worker(app: AppHandle, manager: SharedDiscordManager) {
     std::thread::spawn(move || loop {
-        let (maybe_status_changed, sleep_secs) = {
+        let (maybe_status_changed, maybe_join_secret, sleep_secs) = {
             let mut guard = manager.lock().unwrap();
-            let changed = guard.tick();
-            let sleep = if guard.ipc.is_some() { 5 } else { guard.backoff_secs };
-            (changed, sleep)
+            let (changed, join_secret) = guard.tick();
+            let sleep = if guard.ipc.is_some() { 2 } else { guard.backoff_secs };
+            (changed, join_secret, sleep)
         };
 
         if let Some(new_status) = maybe_status_changed {
             let _ = app.emit("discord-status", new_status);
+        }
+        if let Some(secret) = maybe_join_secret {
+            let _ = app.emit("discord-activity-join", secret);
         }
 
         std::thread::sleep(Duration::from_secs(sleep_secs));

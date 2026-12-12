@@ -527,6 +527,40 @@ export default function DiscordSection() {
           </div>
         )}
 
+        {/* Toggle 5: Discord Chat Invite (+ button) */}
+        {settings.discord.presenceEnabled && !settings.discord.hideDetails && (
+          <div className="pt-3 border-t border-[#22222a] flex items-center justify-between gap-4 animate-in fade-in duration-150">
+            <div>
+              <label
+                htmlFor="discord-presence-chat-invite"
+                className="text-xs font-medium text-zinc-200 cursor-pointer select-none block"
+              >
+                Discord Chat Invite (+ button)
+              </label>
+              <p className="text-[10px] text-zinc-400">
+                Uses Discord Party &amp; Join Secrets so you can invite friends directly from Discord&apos;s chat + menu (replaces profile URL buttons while active).
+              </p>
+            </div>
+
+            <button
+              type="button"
+              id="discord-presence-chat-invite"
+              role="switch"
+              aria-checked={settings.discord.chatInviteMode ?? false}
+              onClick={() => updateSettings('discord', { chatInviteMode: !(settings.discord.chatInviteMode ?? false) })}
+              className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                (settings.discord.chatInviteMode ?? false) ? 'bg-white' : 'bg-[#2e2e36]'
+              }`}
+            >
+              <span
+                className={`pointer-events-none inline-block h-4 w-4 transform rounded-full shadow-lg ring-0 transition duration-200 ease-in-out ${
+                  (settings.discord.chatInviteMode ?? false) ? 'translate-x-4 bg-black' : 'translate-x-0 bg-zinc-400'
+                }`}
+              />
+            </button>
+          </div>
+        )}
+
         {/* Discord Activity Privacy Hint */}
         <div className="pt-2 border-t border-[#22222a] flex items-start gap-2 text-[10px] text-zinc-400">
           <svg className="w-3.5 h-3.5 text-[#5865F2] shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">

@@ -127,6 +127,7 @@ export interface DiscordSettings {
   hideDetails: boolean;
   shareRoom: boolean;
   listenTogetherButton: boolean;
+  chatInviteMode: boolean;
   customClientId: string;
   webhookUrl: string; // Sensitive, omitted from export
   webhookEnabled: boolean;
@@ -303,6 +304,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     hideDetails: false,
     shareRoom: true,
     listenTogetherButton: true,
+    chatInviteMode: false,
     customClientId: '',
     webhookUrl: '',
     webhookEnabled: false,
