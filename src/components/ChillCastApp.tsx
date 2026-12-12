@@ -9,7 +9,7 @@ import SpotifyTopNav from '@/components/spotify/SpotifyTopNav';
 import SpotifySidebar from '@/components/spotify/SpotifySidebar';
 import SpotifyMainContent from '@/components/spotify/SpotifyMainContent';
 import SpotifyBottomPlayer from '@/components/spotify/SpotifyBottomPlayer';
-import MobileTabBar from '@/components/spotify/MobileTabBar';
+import MobileShell from '@/components/mobile/MobileShell';
 import SpotifyNowPlayingPanel from '@/components/spotify/SpotifyNowPlayingPanel';
 import FloatingLyrics from '@/components/lyrics/FloatingLyrics';
 import DiscordPresenceBridge from '@/components/discord/DiscordPresenceBridge';
@@ -300,7 +300,8 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
         isDesktopMiniplayer ? 'bg-transparent' : 'bg-[var(--bg-base)]'
       }`}
     >
-      <div className={isDesktopMiniplayer ? 'hidden' : 'contents'}>
+      {/* Desktop UI (hidden on mobile < md) */}
+      <div className={isDesktopMiniplayer ? 'hidden' : 'hidden md:contents'}>
         {/* 1. Top Navigation Bar */}
       <SpotifyTopNav
         activeView={activeView}
@@ -377,15 +378,17 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
           isMiniplayerOpen={showMiniplayer}
         />
       </div>
-
-      {/* 4. Mobile-only bottom tab bar — fixed at very bottom */}
-      <MobileTabBar
-        activeView={activeView}
-        setActiveView={setActiveView}
-        searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
-      />
       </div>
+
+      {/* Dedicated Apple Music-style Mobile UI (< md) */}
+      {!isDesktopMiniplayer && (
+        <MobileShell
+          activeView={activeView}
+          setActiveView={setActiveView}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+        />
+      )}
 
       {/* 5. Permanent YouTube Player Container */}
       <div
