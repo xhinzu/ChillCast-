@@ -260,10 +260,14 @@ fn send_miniplayer_cmd(app_handle: AppHandle, payload: serde_json::Value) -> Res
 }
 
 #[tauri::command]
-async fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>) -> Result<(), String> {
+fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>) -> Result<(), String> {
     let main_win = app_handle.get_webview_window("main");
+    let mp_win = app_handle.get_webview_window("miniplayer");
 
     if enable {
+        let Some(mp) = mp_win else {
+            return Err("Miniplayer window is not initialized".into());
+        };
         let mode = style.unwrap_or_else(|| "normal".to_string());
         let (win_w, win_h) = match mode.as_str() {
             "dynamic_island" => (410.0, 155.0),
@@ -290,55 +294,20 @@ async fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<St
             (100.0, 100.0)
         };
 
-        let base_url = if cfg!(debug_assertions) {
-            "http://localhost:3000"
-        } else {
-            "https://myujiku.vercel.app"
-        };
-        let target_url: tauri::Url = format!("{}/miniplayer?style={}", base_url, mode)
-            .parse()
-            .map_err(|e| format!("Invalid miniplayer URL: {}", e))?;
+        let _ = mp.set_resizable(mode == "normal");
+        let _ = mp.set_size(tauri::Size::Logical(tauri::LogicalSize::new(win_w, win_h)));
+        let _ = mp.set_position(tauri::Position::Logical(tauri::LogicalPosition::new(pos_x, pos_y)));
+        #[cfg(windows)]
+        apply_win_miniplayer_dwm(&mp, true);
+        let _ = mp.show();
+        let _ = mp.unminimize();
+        let _ = mp.set_focus();
 
         if let Some(ref w) = main_win {
             let _ = w.hide();
         }
-
-        if let Some(mp) = app_handle.get_webview_window("miniplayer") {
-            let _ = mp.set_resizable(mode == "normal");
-            let _ = mp.set_size(tauri::Size::Logical(tauri::LogicalSize::new(win_w, win_h)));
-            let _ = mp.set_position(tauri::Position::Logical(tauri::LogicalPosition::new(pos_x, pos_y)));
-            let _ = mp.navigate(target_url);
-            #[cfg(windows)]
-            apply_win_miniplayer_dwm(&mp, true);
-            let _ = mp.show();
-            let _ = mp.set_focus();
-        } else {
-            let mp = tauri::WebviewWindowBuilder::new(
-                &app_handle,
-                "miniplayer",
-                tauri::WebviewUrl::External(target_url),
-            )
-            .title("MyuJiku Miniplayer")
-            .inner_size(win_w, win_h)
-            .min_inner_size(120.0, 90.0)
-            .position(pos_x, pos_y)
-            .resizable(mode == "normal")
-            .decorations(false)
-            .transparent(true)
-            .shadow(false)
-            .always_on_top(true)
-            .skip_taskbar(true)
-            .background_color(tauri::window::Color(0, 0, 0, 0))
-            .build()
-            .map_err(|e| format!("Failed to create miniplayer window: {}", e))?;
-
-            #[cfg(windows)]
-            apply_win_miniplayer_dwm(&mp, true);
-            let _ = mp.show();
-            let _ = mp.set_focus();
-        }
     } else {
-        if let Some(mp) = app_handle.get_webview_window("miniplayer") {
+        if let Some(mp) = mp_win {
             let _ = mp.hide();
         }
         if let Some(ref w) = main_win {
@@ -811,6 +780,35 @@ pub fn run() {
                     }
                 })
                 .build()?;
+
+            // Pre-create hidden transparent miniplayer window on main UI thread at startup
+            let mp_url_str = if cfg!(debug_assertions) {
+                "http://localhost:3000/miniplayer"
+            } else {
+                "https://myujiku.vercel.app/miniplayer"
+            };
+            if let Ok(mp_url) = mp_url_str.parse::<tauri::Url>() {
+                if let Ok(mp_win) = tauri::WebviewWindowBuilder::new(
+                    app,
+                    "miniplayer",
+                    tauri::WebviewUrl::External(mp_url),
+                )
+                .title("MyuJiku Miniplayer")
+                .inner_size(380.0, 220.0)
+                .min_inner_size(120.0, 90.0)
+                .visible(false)
+                .decorations(false)
+                .transparent(true)
+                .shadow(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .background_color(tauri::window::Color(0, 0, 0, 0))
+                .build()
+                {
+                    #[cfg(windows)]
+                    apply_win_miniplayer_dwm(&mp_win, true);
+                }
+            }
 
             Ok(())
         })
