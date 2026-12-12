@@ -248,7 +248,8 @@ impl DiscordIpc {
         let state = if hide {
             "Lo-Fi Soundscapes".to_string()
         } else {
-            sanitize_discord_string(&payload.artist, "Unknown Artist")
+            let combined = format!("{} — {}", payload.title.trim(), payload.artist.trim());
+            sanitize_discord_string(&combined, "Unknown Artist")
         };
 
         let large_text = sanitize_discord_string(
@@ -268,12 +269,21 @@ impl DiscordIpc {
         };
 
         let send_with_image = |file: &mut File, img_key: &str| -> Result<(Value, Value), String> {
+            let use_chat_invite = payload.chat_invite_enabled.unwrap_or(false)
+                && !hide
+                && payload.party_id.is_some()
+                && payload.join_secret.is_some();
+
+            // Discord only enables the "+" chat menu invite for third-party RPC apps on type 0 (Playing).
+            // Type 2 (Listening) is used for Spotify-style listening + "Listen Together" profile button.
+            let activity_type = if use_chat_invite { 0 } else { 2 };
+
             let mut act = json!({
-                "type": 2, // 2 = Listening!
+                "type": activity_type,
                 "name": "MyuJiku",
                 "details": details,
                 "state": state,
-                "status_display_type": 2, // 2 = Display details (song title) in member list
+                "status_display_type": 2,
             });
 
             // Timestamps: ONLY when playing and NOT hidden
@@ -298,11 +308,6 @@ impl DiscordIpc {
 
             // Either send Chat Invite (+ button: party + secrets.join) OR Profile URL buttons
             // Discord forbids sending both buttons and secrets in the same SET_ACTIVITY frame.
-            let use_chat_invite = payload.chat_invite_enabled.unwrap_or(false)
-                && !hide
-                && payload.party_id.is_some()
-                && payload.join_secret.is_some();
-
             if use_chat_invite {
                 if let (Some(ref pid), Some(ref secret)) = (&payload.party_id, &payload.join_secret) {
                     act["party"] = json!({
