@@ -268,6 +268,13 @@ fn handle_client_request(request: tiny_http::Request, state: &StreamServerState)
                     &b"Content-Range, Content-Length, Accept-Ranges"[..],
                 )
                 .unwrap(),
+            )
+            .with_header(
+                Header::from_bytes(
+                    &b"Access-Control-Allow-Private-Network"[..],
+                    &b"true"[..],
+                )
+                .unwrap(),
             );
         let _ = request.respond(response);
         return;
@@ -393,6 +400,8 @@ fn handle_client_request(request: tiny_http::Request, state: &StreamServerState)
                 StatusCode(status),
                 vec![
                     Header::from_bytes(&b"Access-Control-Allow-Origin"[..], &b"*"[..]).unwrap(),
+                    Header::from_bytes(&b"Access-Control-Allow-Private-Network"[..], &b"true"[..]).unwrap(),
+                    Header::from_bytes(&b"Access-Control-Expose-Headers"[..], &b"Content-Range, Content-Length, Accept-Ranges"[..]).unwrap(),
                     Header::from_bytes(&b"Accept-Ranges"[..], &b"bytes"[..]).unwrap(),
                     Header::from_bytes(&b"Content-Type"[..], content_type.as_bytes()).unwrap(),
                 ],

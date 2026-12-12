@@ -320,3 +320,60 @@ export async function toggleDesktopMiniplayer(enable: boolean, style?: string): 
     console.debug('[Desktop] toggle_miniplayer error:', err);
   }
 }
+
+export interface MiniplayerSyncState {
+  title: string;
+  artist: string;
+  artworkUrl: string;
+  isPlaying: boolean;
+  currentTime: number;
+  duration: number;
+  style: string;
+}
+
+export type MiniplayerCommand =
+  | { cmd: 'ready' }
+  | { cmd: 'togglePlay' }
+  | { cmd: 'next' }
+  | { cmd: 'previous' }
+  | { cmd: 'expand' };
+
+export async function syncMiniplayerState(payload: MiniplayerSyncState): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    await invoke('sync_miniplayer_state', { payload });
+  } catch {}
+}
+
+export async function sendMiniplayerCmd(payload: MiniplayerCommand): Promise<void> {
+  if (!isTauri()) return;
+  try {
+    await invoke('send_miniplayer_cmd', { payload });
+  } catch {}
+}
+
+export async function listenMiniplayerState(
+  cb: (state: MiniplayerSyncState) => void
+): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  try {
+    return await listen<MiniplayerSyncState>('miniplayer-state', (e) => {
+      if (e.payload) cb(e.payload);
+    });
+  } catch {
+    return () => {};
+  }
+}
+
+export async function listenMiniplayerCmd(
+  cb: (cmd: MiniplayerCommand) => void
+): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  try {
+    return await listen<MiniplayerCommand>('miniplayer-cmd', (e) => {
+      if (e.payload) cb(e.payload);
+    });
+  } catch {
+    return () => {};
+  }
+}

@@ -248,29 +248,65 @@ fn apply_win_miniplayer_dwm(w: &tauri::WebviewWindow, enable: bool) {
 }
 
 #[tauri::command]
-fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>) -> Result<(), String> {
-    if let Some(w) = app_handle.get_webview_window("main") {
-        if enable {
-            let mode = style.unwrap_or_else(|| "normal".to_string());
-            let (win_w, win_h) = match mode.as_str() {
-                "dynamic_island" => (410.0, 155.0),
-                "scroll_wheel" => (360.0, 136.0),
-                "subtle_lyrics" => (450.0, 125.0),
-                _ => (380.0, 220.0),
-            };
-            let _ = w.show();
-            let _ = w.unminimize();
-            let _ = w.unmaximize();
-            let _ = w.set_resizable(mode == "normal");
-            let _ = w.set_decorations(false);
-            let _ = w.set_shadow(false);
-            let _ = w.set_always_on_top(true);
-            let _ = w.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
-            #[cfg(windows)]
-            apply_win_miniplayer_dwm(&w, mode != "normal");
-            let _ = w.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(120.0, 90.0))));
-            let _ = w.set_size(tauri::Size::Logical(tauri::LogicalSize::new(win_w, win_h)));
+fn sync_miniplayer_state(app_handle: AppHandle, payload: serde_json::Value) -> Result<(), String> {
+    let _ = app_handle.emit_to("miniplayer", "miniplayer-state", payload);
+    Ok(())
+}
 
+#[tauri::command]
+fn send_miniplayer_cmd(app_handle: AppHandle, payload: serde_json::Value) -> Result<(), String> {
+    let _ = app_handle.emit_to("main", "miniplayer-cmd", payload);
+    Ok(())
+}
+
+#[tauri::command]
+fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>) -> Result<(), String> {
+    let main_win = app_handle.get_webview_window("main");
+
+    if enable {
+        let mode = style.unwrap_or_else(|| "normal".to_string());
+        let (win_w, win_h) = match mode.as_str() {
+            "dynamic_island" => (410.0, 155.0),
+            "scroll_wheel" => (360.0, 136.0),
+            "subtle_lyrics" => (450.0, 125.0),
+            _ => (380.0, 220.0),
+        };
+
+        if let Some(ref w) = main_win {
+            let _ = w.hide();
+        }
+
+        // Close existing miniplayer window so style/URL/transparency initializes cleanly
+        if let Some(existing) = app_handle.get_webview_window("miniplayer") {
+            let _ = existing.close();
+        }
+
+        let base_url = if cfg!(debug_assertions) {
+            "http://localhost:3000"
+        } else {
+            "https://myujiku.vercel.app"
+        };
+        let target_url: tauri::Url = format!("{}/miniplayer?style={}", base_url, mode)
+            .parse()
+            .map_err(|e| format!("Invalid miniplayer URL: {}", e))?;
+
+        let mut builder = tauri::WebviewWindowBuilder::new(
+            &app_handle,
+            "miniplayer",
+            tauri::WebviewUrl::External(target_url),
+        )
+        .title("MyuJiku Miniplayer")
+        .inner_size(win_w, win_h)
+        .min_inner_size(120.0, 90.0)
+        .resizable(mode == "normal")
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .background_color(tauri::window::Color(0, 0, 0, 0));
+
+        if let Some(ref w) = main_win {
             if let Ok(Some(mon)) = w.current_monitor() {
                 let scale = mon.scale_factor();
                 let mon_w = mon.size().width as f64 / scale;
@@ -281,22 +317,22 @@ fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>)
                     "subtle_lyrics" => ((mon_w - win_w) / 2.0, (mon_h - win_h - 48.0).max(16.0)),
                     _ => ((mon_w - win_w - 24.0).max(16.0), (mon_h - win_h - 72.0).max(16.0)),
                 };
-                let _ = w.set_position(tauri::Position::Logical(tauri::LogicalPosition::new(pos_x, pos_y)));
+                builder = builder.position(pos_x, pos_y);
             }
+        }
 
-            let _ = w.set_focus();
-        } else {
-            let _ = w.set_always_on_top(false);
-            #[cfg(windows)]
-            apply_win_miniplayer_dwm(&w, false);
-            let _ = w.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
-            let _ = w.set_decorations(true);
-            let _ = w.set_shadow(true);
-            let _ = w.set_resizable(true);
-            let _ = w.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(320.0, 180.0))));
-            let _ = w.set_size(tauri::Size::Logical(tauri::LogicalSize::new(1280.0, 800.0)));
-            let _ = w.center();
+        let mp = builder.build().map_err(|e| format!("Failed to create miniplayer window: {}", e))?;
+        #[cfg(windows)]
+        apply_win_miniplayer_dwm(&mp, true);
+        let _ = mp.show();
+        let _ = mp.set_focus();
+    } else {
+        if let Some(existing) = app_handle.get_webview_window("miniplayer") {
+            let _ = existing.close();
+        }
+        if let Some(ref w) = main_win {
             let _ = w.show();
+            let _ = w.unminimize();
             let _ = w.set_focus();
         }
     }
@@ -511,6 +547,8 @@ pub fn run() {
             get_stream_port,
             get_youtube_stream_url,
             toggle_miniplayer,
+            sync_miniplayer_state,
+            send_miniplayer_cmd,
             synthesize_rj_speech,
             radio_browser_request,
             get_radio_proxy_token,

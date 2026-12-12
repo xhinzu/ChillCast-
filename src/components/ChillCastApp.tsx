@@ -32,6 +32,8 @@ import {
   listenWindowCloseRequested,
   listenTrayControls,
   toggleDesktopMiniplayer,
+  syncMiniplayerState,
+  listenMiniplayerCmd,
 } from '@/lib/desktop';
 
 export interface ChillCastAppProps {
@@ -40,7 +42,7 @@ export interface ChillCastAppProps {
 }
 
 function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppProps) {
-  const { togglePlay, nextTrack, previousTrack, currentTrack } = usePlayback();
+  const { togglePlay, nextTrack, previousTrack, currentTrack, isPlaying, currentTime, duration } = usePlayback();
   const { joinRoom, room } = useRoom();
   const { settings } = useSettings();
   const [activeView, setActiveView] = useState<string>(initialView);
@@ -71,6 +73,52 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
   useEffect(() => {
     showMiniplayerRef.current = showMiniplayer;
   }, [showMiniplayer]);
+
+  // Sync playback state to dedicated transparent Tauri miniplayer window
+  useEffect(() => {
+    if (!isTauri() || !showMiniplayer) return;
+    void syncMiniplayerState({
+      title: currentTrack?.title || 'MyuJiku',
+      artist: currentTrack?.artist || 'Ready to play',
+      artworkUrl: currentTrack?.artworkUrl || '',
+      isPlaying,
+      currentTime,
+      duration,
+      style: miniplayerStyle,
+    });
+  }, [showMiniplayer, currentTrack, isPlaying, currentTime, duration, miniplayerStyle]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let unlisten: (() => void) | undefined;
+    listenMiniplayerCmd((msg) => {
+      if (msg.cmd === 'ready') {
+        void syncMiniplayerState({
+          title: currentTrack?.title || 'MyuJiku',
+          artist: currentTrack?.artist || 'Ready to play',
+          artworkUrl: currentTrack?.artworkUrl || '',
+          isPlaying,
+          currentTime,
+          duration,
+          style: miniplayerStyle,
+        });
+      } else if (msg.cmd === 'togglePlay') {
+        togglePlay();
+      } else if (msg.cmd === 'next') {
+        void nextTrack();
+      } else if (msg.cmd === 'previous') {
+        void previousTrack();
+      } else if (msg.cmd === 'expand') {
+        setShowMiniplayer(false);
+        void toggleDesktopMiniplayer(false);
+      }
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [currentTrack, isPlaying, currentTime, duration, miniplayerStyle, togglePlay, nextTrack, previousTrack]);
   const [trayNotice, setTrayNotice] = useState<string | null>(null);
 
   // Global Keyboard Shortcuts Engine
@@ -446,9 +494,9 @@ function ChillCastShell({ initialView = 'home', initialRoomCode }: ChillCastAppP
       {/* 11. Mobile Browser APK Download Gate */}
       <MobileDownloadGate />
 
-      {/* 10. Floating Miniplayer Mode */}
+      {/* 10. Floating Miniplayer Mode (web fallback; Tauri uses dedicated transparent window) */}
       <Miniplayer
-        isOpen={showMiniplayer}
+        isOpen={showMiniplayer && !isTauri()}
         onClose={() => {
           setShowMiniplayer(false);
           if (isTauri()) {
