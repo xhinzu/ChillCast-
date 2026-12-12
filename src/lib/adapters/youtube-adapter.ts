@@ -55,6 +55,14 @@ export class YouTubeAdapter extends BasePlaybackAdapter {
     return !this.streamError;
   }
 
+  private setStreamErrorState(val: boolean): void {
+    if (this.streamError === val) return;
+    this.streamError = val;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('myujiku_raw_audio_changed', { detail: !val }));
+    }
+  }
+
   public syncAudioSettings(): void {
     if (getDspEngine().getState().eqEnabled && this.currentVideoId) {
       this.loadStreamForVideo(this.currentVideoId);
@@ -214,7 +222,7 @@ export class YouTubeAdapter extends BasePlaybackAdapter {
     this.streamAudio.addEventListener('error', (e) => {
       console.warn('[YouTubeAdapter] streamAudio error fired:', this.streamAudio?.error, e);
       this.isStreamingActive = false;
-      this.streamError = true;
+      this.setStreamErrorState(true);
       if (this.player) {
         try {
           if (typeof this.player.unMute === 'function') this.player.unMute();
@@ -236,11 +244,11 @@ export class YouTubeAdapter extends BasePlaybackAdapter {
 
   private loadStreamForVideo(videoId: string) {
     if (!videoId || typeof window === 'undefined') return;
-    if (this.streamAudioVideoId === videoId && this.streamAudio && this.streamAudio.src) return;
+    if (this.streamAudioVideoId === videoId && this.streamAudio && this.streamAudio.src && !this.streamError) return;
 
     console.log('[YouTubeAdapter] loadStreamForVideo starting for videoId:', videoId);
     this.isStreamingActive = false;
-    this.streamError = false;
+    this.setStreamErrorState(false);
     this.streamAudioVideoId = videoId;
     this.ensureStreamAudioInitialized();
 

@@ -27,15 +27,9 @@ function findYtDlpBinary(): string {
 }
 
 async function resolveViaInnertube(videoId: string): Promise<string> {
-  const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'User-Agent':
-        'com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12L; Quest 3 Build/SQ3A.220605.009.A1) gzip',
-    },
-    body: JSON.stringify({
-      videoId,
+  const clients = [
+    {
+      ua: 'com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12L; Quest 3 Build/SQ3A.220605.009.A1) gzip',
       context: {
         client: {
           clientName: 'ANDROID_VR',
@@ -45,34 +39,76 @@ async function resolveViaInnertube(videoId: string): Promise<string> {
           gl: 'US',
         },
       },
-    }),
-  });
+    },
+    {
+      ua: 'com.google.ios.youtube/19.29.1 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)',
+      context: {
+        client: {
+          clientName: 'IOS',
+          clientVersion: '19.29.1',
+          deviceMake: 'Apple',
+          deviceModel: 'iPhone16,2',
+          hl: 'en',
+          gl: 'US',
+        },
+      },
+    },
+    {
+      ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+      context: {
+        client: {
+          clientName: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER',
+          clientVersion: '2.0',
+          hl: 'en',
+          gl: 'US',
+        },
+        thirdParty: { embedUrl: 'https://www.youtube.com/' },
+      },
+    },
+  ];
 
-  if (!res.ok) {
-    throw new Error(`Innertube player returned ${res.status}`);
-  }
+  for (const cfg of clients) {
+    try {
+      const res = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': cfg.ua,
+        },
+        body: JSON.stringify({
+          videoId,
+          context: cfg.context,
+        }),
+        signal: AbortSignal.timeout(5500),
+      });
 
-  const data = (await res.json()) as {
-    streamingData?: {
-      adaptiveFormats?: Array<{
-        mimeType?: string;
-        bitrate?: number;
-        url?: string;
-      }>;
-    };
-  };
+      if (!res.ok) continue;
 
-  const audioFormats = (data?.streamingData?.adaptiveFormats || [])
-    .filter((f) => f.mimeType?.startsWith('audio/') && f.url)
-    .sort((a, b) => {
-      const aM4a = a.mimeType?.includes('mp4') ? 1 : 0;
-      const bM4a = b.mimeType?.includes('mp4') ? 1 : 0;
-      if (aM4a !== bM4a) return bM4a - aM4a;
-      return (b.bitrate || 0) - (a.bitrate || 0);
-    });
+      const data = (await res.json()) as {
+        streamingData?: {
+          adaptiveFormats?: Array<{
+            mimeType?: string;
+            bitrate?: number;
+            url?: string;
+          }>;
+        };
+      };
 
-  if (audioFormats.length > 0 && audioFormats[0].url) {
-    return audioFormats[0].url;
+      const audioFormats = (data?.streamingData?.adaptiveFormats || [])
+        .filter((f) => f.mimeType?.startsWith('audio/') && f.url)
+        .sort((a, b) => {
+          const aM4a = a.mimeType?.includes('mp4') ? 1 : 0;
+          const bM4a = b.mimeType?.includes('mp4') ? 1 : 0;
+          if (aM4a !== bM4a) return bM4a - aM4a;
+          return (b.bitrate || 0) - (a.bitrate || 0);
+        });
+
+      if (audioFormats.length > 0 && audioFormats[0].url) {
+        return audioFormats[0].url;
+      }
+    } catch {
+      // try next Innertube client
+    }
   }
 
   throw new Error('No audio formats returned by Innertube');

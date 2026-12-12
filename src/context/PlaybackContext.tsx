@@ -151,8 +151,18 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
     };
 
     syncDspFromSettings();
+    const onRawAudioChanged = (e: Event) => {
+      const ce = e as CustomEvent<boolean>;
+      if (typeof ce.detail === 'boolean') {
+        setIsRawAudioAvailable(ce.detail);
+      }
+    };
     window.addEventListener(SETTINGS_CHANGED_EVENT, syncDspFromSettings);
-    return () => window.removeEventListener(SETTINGS_CHANGED_EVENT, syncDspFromSettings);
+    window.addEventListener('myujiku_raw_audio_changed', onRawAudioChanged);
+    return () => {
+      window.removeEventListener(SETTINGS_CHANGED_EVENT, syncDspFromSettings);
+      window.removeEventListener('myujiku_raw_audio_changed', onRawAudioChanged);
+    };
   }, []);
 
   const [isShuffle, setIsShuffle] = useState<boolean>(false);

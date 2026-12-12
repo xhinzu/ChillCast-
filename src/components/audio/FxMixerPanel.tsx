@@ -324,8 +324,19 @@ export default function FxMixerPanel({
 
       {/* Unavailable Raw Audio Notice */}
       {disabled && (
-        <div className="mx-3 mt-2.5 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px]">
-          Audio effects are unavailable for this track because raw audio stream access is restricted.
+        <div className="mx-3 mt-2.5 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] flex items-center justify-between gap-2">
+          <span>Raw stream fallback active — toggle any effect or retry to route audio through DSP.</span>
+          <button
+            type="button"
+            onClick={() => {
+              const adapter = (window as unknown as { __ytAdapter?: { syncAudioSettings?: () => void } }).__ytAdapter;
+              adapter?.syncAudioSettings?.();
+              setStatusNotice('Retrying raw audio DSP stream...');
+            }}
+            className="px-2 py-1 rounded bg-amber-500/20 border border-amber-400/40 text-amber-200 font-semibold shrink-0 cursor-pointer"
+          >
+            Retry
+          </button>
         </div>
       )}
 
@@ -339,7 +350,7 @@ export default function FxMixerPanel({
       )}
 
       {/* Scrollable Body */}
-      <div className={`flex-1 overflow-y-auto p-3 space-y-3 ${disabled ? 'opacity-45 pointer-events-none' : ''}`}>
+      <div className="flex-1 overflow-y-auto p-3 space-y-3">
         {/* ============================================================ */}
         {/* TAB 1: EFFECTS                                               */}
         {/* ============================================================ */}
