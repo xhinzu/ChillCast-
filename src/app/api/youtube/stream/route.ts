@@ -29,6 +29,19 @@ function findYtDlpBinary(): string {
 async function resolveViaInnertubeCandidates(videoId: string): Promise<string[]> {
   const clients = [
     {
+      ua: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)',
+      context: {
+        client: {
+          clientName: 'VISIONOS',
+          clientVersion: '0.1',
+          osName: 'visionOS',
+          osVersion: '1.0',
+          hl: 'en',
+          gl: 'US',
+        },
+      },
+    },
+    {
       ua: 'com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12L; Quest 3 Build/SQ3A.220605.009.A1) gzip',
       context: {
         client: {
@@ -112,6 +125,11 @@ async function resolveViaInnertubeCandidates(videoId: string): Promise<string[]>
 
       const data = (await res.json()) as {
         streamingData?: {
+          formats?: Array<{
+            mimeType?: string;
+            bitrate?: number;
+            url?: string;
+          }>;
           adaptiveFormats?: Array<{
             mimeType?: string;
             bitrate?: number;
@@ -133,6 +151,13 @@ async function resolveViaInnertubeCandidates(videoId: string): Promise<string[]>
         if (fmt.url && !urls.includes(fmt.url)) {
           urls.push(fmt.url);
           break; // one best audio format per client
+        }
+      }
+
+      if (audioFormats.length === 0) {
+        const progFormats = (data?.streamingData?.formats || []).filter((f) => f.url);
+        if (progFormats.length > 0 && progFormats[0].url && !urls.includes(progFormats[0].url)) {
+          urls.push(progFormats[0].url);
         }
       }
     } catch {
@@ -201,11 +226,9 @@ function getDirectStreamUrl(videoId: string, forceRefresh = false): Promise<stri
       [
         '-g',
         '-f',
-        'bestaudio[ext=m4a][abr>=160]/bestaudio[ext=webm][abr>=160]/bestaudio/best',
+        'bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best',
         '--audio-quality',
         '0',
-        '--extractor-args',
-        'youtube:player_client=android,web',
         '--no-playlist',
         '--no-warnings',
         `https://www.youtube.com/watch?v=${videoId}`,

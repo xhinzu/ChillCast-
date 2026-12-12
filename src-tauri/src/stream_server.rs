@@ -173,11 +173,9 @@ pub fn resolve_direct_url(state: &StreamServerState, video_id: &str) -> Result<S
     cmd.args([
         "-g",
         "-f",
-        "bestaudio[ext=m4a][abr>=160]/bestaudio[ext=webm][abr>=160]/bestaudio/best",
+        "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best",
         "--audio-quality",
         "0",
-        "--extractor-args",
-        "youtube:player_client=android,web",
         "--no-playlist",
         "--no-warnings",
         &url,
