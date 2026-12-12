@@ -55,3 +55,9 @@ src-tauri/target/
 dist-desktop/
 releases/
 *.msi
+
+# Android / Capacitor build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+*.apk
