@@ -257,6 +257,7 @@ fn apply_win_miniplayer_dwm(w: &tauri::WebviewWindow, enable: bool) {
     const WS_MAXIMIZEBOX: isize = 0x00010000;
     const WS_POPUP: isize = 0x80000000u32 as isize;
     const WS_EX_DLGMODALFRAME: isize = 0x00000001;
+    const WS_EX_TOOLWINDOW: isize = 0x00000080;
     const WS_EX_WINDOWEDGE: isize = 0x00000100;
     const WS_EX_CLIENTEDGE: isize = 0x00000200;
     const WS_EX_STATICEDGE: isize = 0x00020000;
@@ -280,8 +281,9 @@ fn apply_win_miniplayer_dwm(w: &tauri::WebviewWindow, enable: bool) {
                 let stripped = (current_style
                     & !(WS_CAPTION | WS_DLGFRAME | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER))
                     | WS_POPUP;
-                let stripped_ex = current_ex
-                    & !(WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE);
+                let stripped_ex = (current_ex
+                    & !(WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE))
+                    | WS_EX_TOOLWINDOW;
                 SetWindowLongPtrW(raw, GWL_STYLE, stripped);
                 SetWindowLongPtrW(raw, GWL_EXSTYLE, stripped_ex);
             } else {
@@ -295,8 +297,8 @@ fn apply_win_miniplayer_dwm(w: &tauri::WebviewWindow, enable: bool) {
                 }
             }
 
-            // DWMWA_NCRENDERING_POLICY = 2; 1 = DWMNCRP_DISABLED, 0 = DWMNCRP_USEWINDOWSTYLE
-            let nc_policy: u32 = if enable { 1 } else { 0 };
+            // Keep DWM enabled (0 = DWMNCRP_USEWINDOWSTYLE) so Windows never falls back to classic GDI WM_NCACTIVATE
+            let nc_policy: u32 = 0;
             let _ = DwmSetWindowAttribute(
                 raw,
                 2,
@@ -368,6 +370,7 @@ fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>)
             let _ = w.show();
             let _ = w.unminimize();
             let _ = w.unmaximize();
+            let _ = w.set_title("");
             let _ = w.set_resizable(mode == "normal");
             let _ = w.set_decorations(false);
             let _ = w.set_shadow(false);
@@ -375,6 +378,7 @@ fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>)
             let _ = w.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
             #[cfg(windows)]
             apply_win_miniplayer_dwm(&w, true);
+            let _ = w.set_decorations(false);
             let _ = w.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize::new(120.0, 90.0))));
             let _ = w.set_size(tauri::Size::Logical(tauri::LogicalSize::new(win_w, win_h)));
 
@@ -393,6 +397,7 @@ fn toggle_miniplayer(app_handle: AppHandle, enable: bool, style: Option<String>)
 
             let _ = w.set_focus();
         } else {
+            let _ = w.set_title("MyuJiku");
             let _ = w.set_always_on_top(false);
             #[cfg(windows)]
             apply_win_miniplayer_dwm(&w, false);
