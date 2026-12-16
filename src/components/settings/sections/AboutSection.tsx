@@ -86,6 +86,20 @@ export default function AboutSection({ onOpenLyricsSettings }: AboutSectionProps
         </div>
 
         <div className="pt-3 border-t border-[#25252c] flex flex-wrap gap-3">
+          <a
+            href="/downloads/MyuJiku-setup.exe"
+            download="MyuJiku_1.0.0_x64-setup.exe"
+            style={{
+              backgroundColor: 'var(--accent)',
+              color: 'var(--accent-contrast)',
+            }}
+            className="px-3.5 py-1.5 rounded-lg text-xs font-bold hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 shadow"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <span>Update Now (.exe)</span>
+          </a>
           <button
             type="button"
             onClick={handleOpenLyricsSettings}

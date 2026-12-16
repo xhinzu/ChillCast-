@@ -207,6 +207,8 @@ fn hide_window(app_handle: AppHandle) -> Result<(), String> {
 
 #[cfg(windows)]
 static SAVED_WIN_STYLE: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+#[cfg(windows)]
+static SAVED_WIN_EXSTYLE: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
 #[cfg(windows)]
 fn apply_win_miniplayer_dwm(w: &tauri::WebviewWindow, enable: bool) {
@@ -245,13 +247,19 @@ fn apply_win_miniplayer_dwm(w: &tauri::WebviewWindow, enable: bool) {
     }
 
     const GWL_STYLE: i32 = -16;
+    const GWL_EXSTYLE: i32 = -20;
     const WS_BORDER: isize = 0x00800000;
+    const WS_DLGFRAME: isize = 0x00400000;
     const WS_CAPTION: isize = 0x00C00000;
     const WS_SYSMENU: isize = 0x00080000;
     const WS_THICKFRAME: isize = 0x00040000;
     const WS_MINIMIZEBOX: isize = 0x00020000;
     const WS_MAXIMIZEBOX: isize = 0x00010000;
     const WS_POPUP: isize = 0x80000000u32 as isize;
+    const WS_EX_DLGMODALFRAME: isize = 0x00000001;
+    const WS_EX_WINDOWEDGE: isize = 0x00000100;
+    const WS_EX_CLIENTEDGE: isize = 0x00000200;
+    const WS_EX_STATICEDGE: isize = 0x00020000;
     const SWP_FRAMECHANGED: u32 = 0x0020;
     const SWP_NOMOVE: u32 = 0x0002;
     const SWP_NOSIZE: u32 = 0x0001;
@@ -262,19 +270,39 @@ fn apply_win_miniplayer_dwm(w: &tauri::WebviewWindow, enable: bool) {
         unsafe {
             if enable {
                 let current_style = GetWindowLongPtrW(raw, GWL_STYLE);
+                let current_ex = GetWindowLongPtrW(raw, GWL_EXSTYLE);
                 if SAVED_WIN_STYLE.load(Ordering::Relaxed) == 0 && current_style != 0 {
                     SAVED_WIN_STYLE.store(current_style, Ordering::Relaxed);
                 }
+                if SAVED_WIN_EXSTYLE.load(Ordering::Relaxed) == 0 && current_ex != 0 {
+                    SAVED_WIN_EXSTYLE.store(current_ex, Ordering::Relaxed);
+                }
                 let stripped = (current_style
-                    & !(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER))
+                    & !(WS_CAPTION | WS_DLGFRAME | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER))
                     | WS_POPUP;
+                let stripped_ex = current_ex
+                    & !(WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE);
                 SetWindowLongPtrW(raw, GWL_STYLE, stripped);
+                SetWindowLongPtrW(raw, GWL_EXSTYLE, stripped_ex);
             } else {
                 let saved = SAVED_WIN_STYLE.load(Ordering::Relaxed);
                 if saved != 0 {
                     SetWindowLongPtrW(raw, GWL_STYLE, saved);
                 }
+                let saved_ex = SAVED_WIN_EXSTYLE.load(Ordering::Relaxed);
+                if saved_ex != 0 {
+                    SetWindowLongPtrW(raw, GWL_EXSTYLE, saved_ex);
+                }
             }
+
+            // DWMWA_NCRENDERING_POLICY = 2; 1 = DWMNCRP_DISABLED, 0 = DWMNCRP_USEWINDOWSTYLE
+            let nc_policy: u32 = if enable { 1 } else { 0 };
+            let _ = DwmSetWindowAttribute(
+                raw,
+                2,
+                &nc_policy as *const u32 as *const std::ffi::c_void,
+                std::mem::size_of::<u32>() as u32,
+            );
 
             let margins = if enable {
                 Margins { left: -1, right: -1, top: -1, bottom: -1 }
