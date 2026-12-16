@@ -211,6 +211,36 @@ static SAVED_WIN_STYLE: std::sync::atomic::AtomicIsize = std::sync::atomic::Atom
 static SAVED_WIN_EXSTYLE: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
 
 #[cfg(windows)]
+unsafe extern "system" fn miniplayer_subclass_proc(
+    hwnd: *mut std::ffi::c_void,
+    msg: u32,
+    w_param: usize,
+    l_param: isize,
+    _uid_subclass: usize,
+    _dw_ref_data: usize,
+) -> isize {
+    #[link(name = "comctl32")]
+    extern "system" {
+        fn DefSubclassProc(
+            hwnd: *mut std::ffi::c_void,
+            msg: u32,
+            w_param: usize,
+            l_param: isize,
+        ) -> isize;
+    }
+    const WM_NCPAINT: u32 = 0x0085;
+    const WM_NCACTIVATE: u32 = 0x0086;
+
+    if msg == WM_NCPAINT {
+        return 0;
+    }
+    if msg == WM_NCACTIVATE {
+        return 1;
+    }
+    DefSubclassProc(hwnd, msg, w_param, l_param)
+}
+
+#[cfg(windows)]
 fn apply_win_miniplayer_dwm(w: &tauri::WebviewWindow, enable: bool) {
     use std::sync::atomic::Ordering;
 
@@ -229,6 +259,38 @@ fn apply_win_miniplayer_dwm(w: &tauri::WebviewWindow, enable: bool) {
             attr: u32,
             pv_attr: *const std::ffi::c_void,
             cb_attr: u32,
+        ) -> i32;
+    }
+    #[link(name = "comctl32")]
+    extern "system" {
+        fn SetWindowSubclass(
+            hwnd: *mut std::ffi::c_void,
+            pfn_subclass: Option<
+                unsafe extern "system" fn(
+                    *mut std::ffi::c_void,
+                    u32,
+                    usize,
+                    isize,
+                    usize,
+                    usize,
+                ) -> isize,
+            >,
+            uid_subclass: usize,
+            dw_ref_data: usize,
+        ) -> i32;
+        fn RemoveWindowSubclass(
+            hwnd: *mut std::ffi::c_void,
+            pfn_subclass: Option<
+                unsafe extern "system" fn(
+                    *mut std::ffi::c_void,
+                    u32,
+                    usize,
+                    isize,
+                    usize,
+                    usize,
+                ) -> isize,
+            >,
+            uid_subclass: usize,
         ) -> i32;
     }
     #[link(name = "user32")]
@@ -286,7 +348,9 @@ fn apply_win_miniplayer_dwm(w: &tauri::WebviewWindow, enable: bool) {
                     | WS_EX_TOOLWINDOW;
                 SetWindowLongPtrW(raw, GWL_STYLE, stripped);
                 SetWindowLongPtrW(raw, GWL_EXSTYLE, stripped_ex);
+                SetWindowSubclass(raw, Some(miniplayer_subclass_proc), 9001, 0);
             } else {
+                RemoveWindowSubclass(raw, Some(miniplayer_subclass_proc), 9001);
                 let saved = SAVED_WIN_STYLE.load(Ordering::Relaxed);
                 if saved != 0 {
                     SetWindowLongPtrW(raw, GWL_STYLE, saved);
