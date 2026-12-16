@@ -923,13 +923,15 @@ pub fn run() {
                 .initialization_script(&full_bridge_script)
                 .on_navigation(move |url| {
                     let host = url.host_str().unwrap_or("");
-                    let is_allowed = host == "myujiku.vercel.app"
-                        || host == "localhost"
-                        || host == "127.0.0.1"
-                        || host == "discord.com"
-                        || host.ends_with(".discord.com")
-                        || host == "drtokajdrpcuklkrjdye.supabase.co"
-                        || host.ends_with(".supabase.co");
+                    let is_download = url.path().starts_with("/downloads/");
+                    let is_allowed = !is_download
+                        && (host == "myujiku.vercel.app"
+                            || host == "localhost"
+                            || host == "127.0.0.1"
+                            || host == "discord.com"
+                            || host.ends_with(".discord.com")
+                            || host == "drtokajdrpcuklkrjdye.supabase.co"
+                            || host.ends_with(".supabase.co"));
 
                     if is_allowed {
                         true

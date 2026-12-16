@@ -1,13 +1,22 @@
 'use client';
 
-import React from 'react';
-import { isTauri } from '@/lib/desktop';
+import React, { useState } from 'react';
+import { isTauri, openExternalUrl } from '@/lib/desktop';
 import { useSettings } from '@/lib/settings/useSettings';
+
+const DESKTOP_INSTALLER_URL = 'https://myujiku.vercel.app/downloads/MyuJiku-setup.exe';
 
 export default function DesktopSection() {
   const isDesktop = isTauri();
   const { settings, updateSettings, resetSection } = useSettings();
   const desktop = settings.desktop;
+  const [updateNotice, setUpdateNotice] = useState<string | null>(null);
+
+  const handleUpdateNow = () => {
+    void openExternalUrl(DESKTOP_INSTALLER_URL);
+    setUpdateNotice('Opening MyuJiku-setup.exe download in your browser...');
+    setTimeout(() => setUpdateNotice(null), 5000);
+  };
 
   return (
     <div className="space-y-6 text-xs text-zinc-300">
@@ -174,23 +183,23 @@ export default function DesktopSection() {
             <div>
               <h4 className="text-xs font-semibold text-white">App Updates</h4>
               <p className="text-[11px] text-zinc-400 mt-0.5">
-                Download and run the latest MyuJiku Windows desktop installer (v1.0.0).
+                {updateNotice || 'Download and run the latest MyuJiku Windows desktop installer (v1.0.0).'}
               </p>
             </div>
-            <a
-              href="/downloads/MyuJiku-setup.exe"
-              download="MyuJiku_1.0.0_x64-setup.exe"
+            <button
+              type="button"
+              onClick={handleUpdateNow}
               style={{
                 backgroundColor: 'var(--accent)',
                 color: 'var(--accent-contrast)',
               }}
-              className="px-3.5 py-2 rounded-lg text-xs font-bold hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 shadow shrink-0"
+              className="px-3.5 py-2 rounded-lg text-xs font-bold hover:opacity-90 transition-opacity inline-flex items-center gap-1.5 shadow shrink-0 cursor-pointer"
             >
               <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
               </svg>
               Update Now
-            </a>
+            </button>
           </div>
         </div>
       )}

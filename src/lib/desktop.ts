@@ -377,3 +377,16 @@ export async function listenMiniplayerCmd(
     return () => {};
   }
 }
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (typeof window === 'undefined') return;
+  if (isTauri()) {
+    try {
+      await invoke('plugin:opener|open_url', { url });
+      return;
+    } catch (err) {
+      console.debug('[Desktop] plugin:opener|open_url fallback:', err);
+    }
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
